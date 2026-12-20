@@ -52,7 +52,22 @@ jobs:
           umask 077
           key=$(mktemp "$RUNNER_TEMP/dev.XXXXXX")
           trap 'rm -f "$key"' EXIT
-          printf '%s' "$KEY_B64" | base64 --decode > "$key"
+          if ! printf '%s' "$KEY_B64" | tr -d '[:space:]' | base64 --decode > "$key"; then
+            echo "::error::DEV_KEYSTORE_BASE64 must contain plain Base64 of the entire .p12 file."
+            exit 1
+          fi
+          if openssl x509 -inform DER -in "$key" -noout >/dev/null 2>&1; then
+            echo "::error::DEV_KEYSTORE_BASE64 contains an X.509 certificate. Upload the complete .p12 keystore containing the private key."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$key" -storepass:env KEY_PASS >/dev/null 2>&1; then
+            echo "::error::Cannot open the keystore. Verify the complete .p12 file and DEV_KEYSTORE_PASSWORD with keytool -list."
+            exit 1
+          fi
+          if ! keytool -J-Duser.language=en -list -v -keystore "$key" -storepass:env KEY_PASS -alias lyd-dev 2>/dev/null | grep 'Entry type: PrivateKeyEntry' >/dev/null; then
+            echo "::error::The keystore must contain a private key under alias lyd-dev."
+            exit 1
+          fi
           signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$signer" sign --ks "$key" --ks-key-alias lyd-dev --ks-pass env:KEY_PASS \
             --key-pass env:KEY_PASS --out Lyd-Gimbal-dev.apk app/build/outputs/apk/release/app-release-unsigned.apk
