@@ -1,0 +1,196 @@
+package dev.lyd.gimbal
+
+import android.Manifest.permission.*
+import android.os.*
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+
+private val mint = Color(0xff82efd2)
+private val ink = Color(0xff101619)
+
+class Main : ComponentActivity() {
+    private val ui = Handler(Looper.getMainLooper())
+    private val link = Link(this) { stop() }
+    private var camera: Selfie? = null
+    private var preview: SurfaceView? = null
+    private var resumed = false
+    private var lastStep = 0L
+    private var tracking by mutableStateOf("Waiting for camera")
+    private var point by mutableStateOf<Offset?>(null)
+    private var following by mutableStateOf(false)
+    private var reversePan by mutableStateOf(false)
+    private var reverseTilt by mutableStateOf(false)
+    var aspect by mutableFloatStateOf(.75f)
+    private val stale = Runnable { lost("Waiting for camera") }
+
+    private val cameraAccess = registerForActivityResult(RequestPermission()) {
+        if (it) startPreview() else cameraError("Enable Camera in Settings for Follow")
+    }
+    private val bluetoothAccess = registerForActivityResult(RequestMultiplePermissions()) {
+        if (canConnect()) link.search() else link.close("Allow Nearby devices to connect")
+    }
+
+    private fun canConnect() = checkSelfPermission(BLUETOOTH_CONNECT) == 0 &&
+        checkSelfPermission(BLUETOOTH_SCAN) == 0
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = mint, onPrimary = ink, background = ink)) {
+                Surface(Modifier.fillMaxSize()) { Controls() }
+            }
+        }
+        if (checkSelfPermission(CAMERA) != 0) cameraAccess.launch(CAMERA)
+    }
+
+    @Composable
+    private fun Controls() {
+        Column(Modifier.safeDrawingPadding().padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("LYD  /  GIMBAL", Modifier.weight(1f), letterSpacing = 2.sp)
+                OutlinedButton(onClick = {
+                    when {
+                        link.active -> link.close()
+                        canConnect() -> link.search()
+                        else -> bluetoothAccess.launch(arrayOf(BLUETOOTH_SCAN, BLUETOOTH_CONNECT))
+                    }
+                }) { Text(if (link.active) "Disconnect" else "Connect") }
+            }
+            Text(link.status, style = MaterialTheme.typography.bodyMedium)
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.aspectRatio(aspect).clip(RoundedCornerShape(24.dp)).background(Color.Black)) {
+                    AndroidView(factory = { ctx ->
+                        SurfaceView(ctx).also { view ->
+                            view.holder.addCallback(object : SurfaceHolder.Callback {
+                                override fun surfaceCreated(h: SurfaceHolder) {
+                                    preview = view
+                                    startPreview()
+                                }
+                                override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, height: Int) {}
+                                override fun surfaceDestroyed(h: SurfaceHolder) {
+                                    preview = null
+                                    endPreview()
+                                }
+                            })
+                        }
+                    }, modifier = Modifier.fillMaxSize())
+                    Canvas(Modifier.matchParentSize()) {
+                        drawCircle(Color.White.copy(alpha = .55f), 4.dp.toPx(), style = Stroke(1.dp.toPx()))
+                        point?.let {
+                            drawCircle(mint, 24.dp.toPx(), Offset(it.x*size.width,it.y*size.height),
+                                style = Stroke(2.dp.toPx()))
+                        }
+                    }
+                }
+            }
+            Text(tracking, color = mint)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("←" to (-20 to 0), "↑" to (0 to 20), "↓" to (0 to -20), "→" to (20 to 0))
+                    .forEach { (arrow, axes) ->
+                        FilledTonalButton(onClick = { stop(); move(axes.first, axes.second) },
+                            modifier = Modifier.weight(1f), enabled = link.ready,
+                            contentPadding = PaddingValues(8.dp)) { Text(arrow, fontSize = 24.sp) }
+                    }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(reversePan, { stop(); reversePan = it })
+                Text("Reverse pan", fontSize = 13.sp)
+                Spacer(Modifier.width(8.dp))
+                Checkbox(reverseTilt, { stop(); reverseTilt = it })
+                Text("Reverse tilt", fontSize = 13.sp)
+            }
+            Button(onClick = {
+                if (following) stop() else if (point != null && link.ready) {
+                    following = true
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }, enabled = following || (link.ready && point != null),
+                colors = ButtonDefaults.buttonColors(containerColor = if (following) Color(0xffffac93) else mint),
+                modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                Text(if (following) "Stop" else "Follow me", fontSize = 18.sp)
+            }
+        }
+        if (link.searching) AlertDialog(onDismissRequest = { link.close() },
+            title = { Text("Select your Osmo") },
+            text = {
+                LazyColumn {
+                    if (link.devices.isEmpty()) item { Text("Searching nearby…") }
+                    items(link.devices.toList()) { (device, name) ->
+                        TextButton(onClick = { link.connect(device) }) { Text(name) }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { link.close() }) { Text("Cancel") } })
+    }
+
+    private fun stop() {
+        following = false
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    private fun move(x: Int, y: Int) {
+        val now = SystemClock.elapsedRealtime()
+        if (now-lastStep < 165) return
+        lastStep = now
+        link.move(if (reversePan) -x else x, if (reverseTilt) -y else y)
+    }
+
+    fun found(x: Float, y: Float) {
+        if (x !in 0f..1f || y !in 0f..1f) return lost("Face out of view")
+        point = Offset(x,y)
+        ui.removeCallbacks(stale)
+        ui.postDelayed(stale,400)
+        tracking = if (following) "Following · On device" else "Face detected · On device"
+        if (following) move(correction(x-.5f),correction(.5f-y))
+    }
+
+    fun lost(reason: String) {
+        ui.removeCallbacks(stale)
+        point = null
+        tracking = if (following) "Paused · $reason" else reason
+    }
+
+    fun cameraError(message: String) { stop(); lost(message) }
+
+    private fun startPreview() {
+        val view = preview ?: return
+        if (resumed && camera == null && checkSelfPermission(CAMERA) == 0)
+            camera = Selfie(this,view).also { it.start() }
+    }
+
+    private fun endPreview() {
+        camera?.close()
+        camera = null
+        cameraError(if (checkSelfPermission(CAMERA) == 0) "Camera paused" else "Enable Camera in Settings for Follow")
+    }
+
+    override fun onResume() { super.onResume(); resumed = true; startPreview() }
+    override fun onPause() {
+        resumed = false
+        endPreview()
+        link.close()
+        super.onPause()
+    }
+}

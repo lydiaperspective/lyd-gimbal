@@ -6,7 +6,7 @@ on:
     paths:
       - 'app/**'
       - 'settings.gradle'
-      - 'tests/**'
+      - 'gradle.properties'
       - '.github/workflows/dev.yml'
 
 permissions:
@@ -35,13 +35,10 @@ jobs:
       - name: Check motion logic and build unsigned APK
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
-          mkdir -p build/check
-          javac -d build/check app/src/main/java/dev/lyd/gimbal/Motion.java tests/Check.java
-          java -cp build/check dev.lyd.gimbal.Check
           code=$((GITHUB_RUN_NUMBER + 1))
           version="0.1.$code-dev"
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          gradle --no-daemon :app:assembleRelease -PdevCode="$code" -PdevName="$version"
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease -PdevCode="$code" -PdevName="$version"
       - name: Sign and verify
         id: sign
         env:

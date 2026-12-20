@@ -19,15 +19,9 @@ The experimental DUML 04/14 relative angle format is based on community findings
 
 ## Privacy and build
 
-No internet or location permission, DJI SDK, third-party runtime dependencies, analytics, saved frames or background service. Bluetooth commands go directly to the selected device.
+No internet or location permission, DJI SDK, analytics, saved frames or background service. Bluetooth commands go directly to the selected device.
 
-Open the project in Android Studio with SDK 35, JDK 17 and Gradle 8.9, or run `gradle :app:assembleDebug` with that setup. Requires Android 13+. To run the standalone motion checks from the repository root:
-
-```sh
-mkdir -p build/check
-javac -d build/check app/src/main/java/dev/lyd/gimbal/Motion.java tests/Check.java
-java -cp build/check dev.lyd.gimbal.Check
-```
+Open in Android Studio with SDK 35, JDK 17 and Gradle 8.9. The app uses Kotlin and Jetpack Compose Material 3 on Android 13+. Run `gradle :app:testDebugUnitTest :app:assembleDebug` for tests and a local APK.
 
 ## Development updates via Obtainium
 
