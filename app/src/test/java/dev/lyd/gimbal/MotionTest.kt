@@ -34,3 +34,13 @@ class MotionTest {
         assertEquals(10.toByte(), bytes[15])
     }
 }
+
+class FollowTest {
+    @Test fun readyWithoutArrowHistory() {
+        assertTrue(canFollow(connected = true, armed = true, face = true, measuring = false))
+        assertFalse(canFollow(false, true, true, false))
+        assertFalse(canFollow(true, false, true, false))
+        assertFalse(canFollow(true, true, false, false))
+        assertFalse(canFollow(true, true, true, true))
+    }
+}

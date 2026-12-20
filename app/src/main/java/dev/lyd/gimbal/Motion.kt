@@ -66,3 +66,6 @@ fun responseCode(bytes: ByteArray, sequence: Int): Int? {
     if (bytes[8] >= 0 || bytes[9].toInt() != 4 || bytes[10].toInt() != 0x14) return null
     return bytes[11].toInt() and 255
 }
+
+fun canFollow(connected: Boolean, armed: Boolean, face: Boolean, measuring: Boolean) =
+    connected && armed && face && !measuring

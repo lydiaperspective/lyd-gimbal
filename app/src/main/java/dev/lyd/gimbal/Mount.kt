@@ -25,9 +25,6 @@ class Mount(context: Context, private val halt: () -> Unit) : SensorEventListene
         private set
     var result by mutableStateOf("")
         private set
-    private var panSeen by mutableStateOf(false)
-    private var tiltSeen by mutableStateOf(false)
-    val tested get() = armed && panSeen && tiltSeen
     val canArm get() = steady && pose?.upright == true
     val label get() = pose?.let {
         val pan = zero?.let { base -> it.change(base).pan } ?: 0.0
@@ -55,15 +52,13 @@ class Mount(context: Context, private val halt: () -> Unit) : SensorEventListene
         armed = false
         checking = false
         result = ""
-        panSeen = false
-        tiltSeen = false
     }
 
     fun arm() {
         if (!canArm) return
         zero = pose
         armed = true
-        result = "Test pan and tilt with the arrows"
+        result = "Mount confirmed"
     }
 
     fun check(horizontal: Boolean) {
@@ -75,7 +70,6 @@ class Mount(context: Context, private val halt: () -> Unit) : SensorEventListene
             val delta = pose?.change(start) ?: return@postDelayed
             val amount = if (horizontal) delta.pan else delta.tilt
             val moved = abs(amount) >= .6
-            if (horizontal) panSeen = moved else tiltSeen = moved
             result = if (moved) "Measured %.1f°".format(amount) else "No movement detected"
         }, 800)
     }

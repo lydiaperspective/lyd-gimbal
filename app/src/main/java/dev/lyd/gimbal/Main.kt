@@ -43,6 +43,7 @@ class Main : ComponentActivity() {
     private var tracking by mutableStateOf("Waiting for camera")
     private var point by mutableStateOf<Offset?>(null)
     private var following by mutableStateOf(false)
+    private val followReady get() = canFollow(link.ready, mount.armed, point != null, mount.checking)
     private var reversePan by mutableStateOf(false)
     private var reverseTilt by mutableStateOf(false)
     var aspect by mutableFloatStateOf(.75f)
@@ -167,11 +168,11 @@ class Main : ComponentActivity() {
                 Text("Reverse tilt", fontSize = 13.sp)
             }
             Button(onClick = {
-                if (following) stop() else if (point != null && link.ready && mount.tested && !mount.checking) {
+                if (following) stop() else if (followReady) {
                     following = true
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
-            }, enabled = following || (link.ready && point != null && mount.tested && !mount.checking),
+            }, enabled = following || followReady,
                 colors = ButtonDefaults.buttonColors(containerColor = if (following) Color(0xffffac93) else mint),
                 modifier = Modifier.fillMaxWidth().height(56.dp)) {
                 Text(if (following) "Stop" else "Follow me", fontSize = 18.sp)

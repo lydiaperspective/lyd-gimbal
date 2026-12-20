@@ -4,7 +4,7 @@ Control a DJI Osmo Mobile 3 over Bluetooth and keep one face in frame using your
 
 [Download a signed APK](https://github.com/lydiaperspective/lyd-gimbal/releases) · [Build history](https://github.com/lydiaperspective/lyd-gimbal/actions/workflows/dev.yml)
 
-> **Experimental hardware support.** The signed APK passed automated motion tests and signature verification. Motor response on the Osmo Mobile 3 still needs a physical test. Check both axes before enabling **Follow me**.
+> **Experimental hardware support.** The signed APK passed automated motion tests and signature verification. Manual arrows have worked on an Osmo Mobile 3. Automatic tracking still needs hardware verification. Check both axes before enabling **Follow me**.
 
 ## Install and update
 
@@ -20,7 +20,7 @@ For manual installation, download the APK from [Releases](https://github.com/lyd
 
 Tap **Front ▾** or **Rear ▾** next to the connection status and select a camera. The front preview is mirrored. The rear preview is unmirrored. The menu lists cameras Android exposes individually. Some phones group several physical lenses under one rear camera.
 
-Switching keeps Bluetooth connected and stops tracking. Check both arrows and the face marker with the new camera, then tap **Follow me** again. Face detection support can vary between cameras.
+Switching keeps Bluetooth connected and stops tracking. Confirm the mount again and check the face marker with the new camera, then tap **Follow me** again. Face detection support can vary between cameras.
 
 ## First session
 
@@ -28,10 +28,10 @@ Switching keeps Bluetooth connected and stops tracking. Check both arrows and th
 2. Open Lyd Gimbal, allow **Camera**, tap **Connect**, and allow **Nearby devices**. Select your Osmo.
 3. Hold the handle still on a stand with the mounted phone upright. Tap **Phone mounted · Zero pan** once enabled. Pan is relative to this position and can drift. Tilt and roll are relative to gravity. The Pixel cannot sense clamp engagement or weight distribution. Balance the phone mechanically before powering on. The Osmo stabilizes its own motors.
 4. **Test the arrows one tap at a time.** Stand to the right of center in the preview. Tap → and check that your face moves closer to the center of the screen. Repeat vertically with ↑ when your face is above center. If an axis moves away, toggle **Reverse pan** or **Reverse tilt** and retest.
-5. Once both axes respond correctly, stand alone in view. Check that the mint ring follows your face, tap **Follow me**, and move slowly.
+5. Stand alone in view. Check that the mint ring follows your face, tap **Follow me**, and move slowly.
 6. Tap **Stop** to end tracking. A movement already sent may finish. Leaving the app closes the camera and Bluetooth connection.
 
-The rotation sensor must stay within 1° for about a second to arm. The app disarms beyond 12° of roll or 45° of tilt, on sensor loss, or when switching cameras. Tap **Disarm** before removing the phone. To enable Follow, test one horizontal and one vertical arrow on a stationary stand. Each tap must produce at least 0.6° of change after 0.8 seconds. External movement can affect this check.
+The rotation sensor must stay within 1° for about a second to arm. The app disarms beyond 12° of roll or 45° of tilt, on sensor loss, or when switching cameras. Tap **Disarm** before removing the phone. Arrow measurements are optional diagnostics. Follow becomes available once the phone is armed and a single face is detected. After an arrow tap, wait 0.8 seconds for its measurement to finish.
 
 **Follow me can switch people.** Tracking pauses when the camera reports multiple faces or loses a confident detection. It resumes when a single face appears. The app does not identify people, so stop tracking before someone else enters the frame.
 
@@ -41,7 +41,7 @@ The rotation sensor must stay within 1° for about a second to arm. The app disa
 | --- | --- |
 | Osmo missing from the picker | The 20-second scan lists connectable devices with an Osmo, DJI or OM3 name. Check Bluetooth, Nearby devices permission and other active connections, then retry. |
 | Connected but no movement | Check the Osmo is awake and its joystick works. Try **Split writes**, confirm the mount again and retest. Report the measured movement and Osmo reply or “No reply yet”. A Bluetooth write alone does not confirm movement. |
-| Follow me stays disabled | Connect the gimbal, grant Camera access and check for one face in the preview. Cameras without face detection support allow manual control only. |
+| Follow me stays disabled | Connect the gimbal, grant Camera access, tap **Phone mounted · Zero pan** and check for one face in the preview. Cameras without face detection support allow manual control only. |
 | Obtainium finds no releases | Check that prereleases are enabled and the source URL points to the repository root. |
 
 ## Privacy and limits
