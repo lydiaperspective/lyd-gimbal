@@ -31,6 +31,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 
 private val mint = Color(0xff82efd2)
 private val ink = Color(0xff101619)
+private val shade = Color.Black.copy(alpha = .78f)
 
 class Main : ComponentActivity() {
     private val ui = Handler(Looper.getMainLooper())
@@ -414,7 +415,6 @@ class Main : ComponentActivity() {
                 rootView.keepScreenOn = keepAwake
                 onDispose { rootView.keepScreenOn = false }
             }
-            val shade = Color.Black.copy(alpha = .78f)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                 0f to shade, .22f to Color.Transparent, .61f to Color.Transparent, 1f to shade
             )))
