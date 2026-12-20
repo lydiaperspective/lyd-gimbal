@@ -72,3 +72,17 @@ fun canFollow(connected: Boolean, armed: Boolean, face: Boolean, measuring: Bool
 
 fun directions(x: Int, y: Int, front: Boolean, flipX: Boolean, flipY: Boolean) =
     panCommand(x, front, flipX) to (if (flipY) -y else y)
+
+fun headerValid(bytes: ByteArray): Boolean {
+    if (bytes.size < 4 || bytes[0].toInt() != 0x55 || (bytes[2].toInt() and 252) != 4) return false
+    val b = ByteBuffer.wrap(bytes)
+    b.position(3)
+    return b.crc(0x77,0x8c).toByte() == bytes[3]
+}
+
+fun frameValid(bytes: ByteArray): Boolean {
+    if (bytes.size < 13 || !headerValid(bytes)) return false
+    val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+    b.position(bytes.size-2)
+    return b.crc(0x3692,0x8408).toShort() == b.getShort(bytes.size-2)
+}

@@ -10,7 +10,7 @@ import androidx.compose.runtime.*
 import java.util.UUID
 
 @SuppressLint("MissingPermission")
-class Link(private val context: Context, private val stop: () -> Unit) : BluetoothGattCallback() {
+class Link(private val context: Context, private val remote: RemoteControls, private val stop: () -> Unit) : BluetoothGattCallback() {
     private val ui = Handler(Looper.getMainLooper())
     private val timeout = Runnable { close("Bluetooth timed out") }
     private var scanner: BluetoothLeScanner? = null
@@ -135,6 +135,7 @@ class Link(private val context: Context, private val stop: () -> Unit) : Bluetoo
     override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
         ui.post {
             if (current !== g || c.uuid != uuid("fff4")) return@post
+            remote.notification(value)
             val code = responseCode(value, sequence) ?: return@post
             feedback = "Osmo reply 0x%02X".format(code)
         }
@@ -176,6 +177,7 @@ class Link(private val context: Context, private val stop: () -> Unit) : Bluetoo
     }
 
     fun close(reason: String = "Disconnected") {
+        remote.clear()
         stop()
         stopScan()
         channel = Channel()

@@ -22,6 +22,24 @@ Tap **Front ▾** or **Rear ▾** next to the connection status and select a cam
 
 Switching keeps Bluetooth connected and stops tracking. Confirm the mount again and check the face marker with the new camera, then tap **Follow me** again. Face detection support can vary between cameras.
 
+## Photos and video
+
+- **Photo** saves a JPEG to **DCIM/Lyd Gimbal**. **Video** starts an MP4 there. Tap **Stop video** to finish. The app also ends recording when you leave it. Videos are silent unless you enable **Mic** before recording. Grant microphone access before connecting the gimbal, since a permission prompt can interrupt the connection.
+- **Palm 3s** arms one front-camera selfie for 30 seconds. Show an open palm until the countdown begins, then lower your hand. Tap **Cancel** to disarm. The bundled [MediaPipe Gesture Recognizer](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer) processes the preview on the phone.
+- **Wide / Close** switches front framing on cameras with zoom support. The closer view can be a digital crop of the same sensor.
+
+## Osmo shutter and zoom
+
+These controls are experimental. After connecting, tap **Remote** and select **Record button · Learn**. Keep the gimbal still. Press and release only when prompted, twice, with a pause between. Repeat separately for **Zoom in** and **Zoom out**. Select video mode for start/stop or leave it unchecked for photos. Tap **Enable**. The rocker changes the camera zoom in steps. Tap **Remote → Off** to disable these mappings.
+
+Mappings last until disconnect. Test them before recording. Setup looks for repeatable Bluetooth or external key signals. Some firmware may send no usable signal, and unrelated telemetry can cause a false match. The on-screen controls work independently.
+
+## Hold position on a stand
+
+Balance the clamp by hand. The app checks roll and steadiness, which cannot measure mechanical balance. After arming, test one horizontal and one vertical arrow while the handle stays stationary. Once steady, tap **Hold**. The app learns motor direction from those steps and corrects sustained pan or tilt drift over 1.2° in steps of at most 1°. The phone’s heading estimate can itself drift.
+
+Tap **Release** before moving the stand. Manual arrows and Follow release the hold. Re-enable it at your new position when needed. Large motion or ineffective corrections disengage it automatically.
+
 ## First session
 
 1. Secure and balance the phone. Place the gimbal on a stable stand with room to move, then power it on. Enable Bluetooth and disconnect other controllers.
@@ -47,13 +65,13 @@ The rotation sensor must stay within 1° for about a second to arm. The app disa
 
 ## Privacy and limits
 
-- **Camera** provides a live preview and Android Camera2 face coordinates. The app saves no frames and does not take photos or record video. The camera driver controls hardware acceleration.
+- **Camera** provides a live preview and Android Camera2 face coordinates. Requested photos and videos are saved locally in shared media storage. Other apps with media access, including gallery backup services, may sync these files. The camera driver controls hardware acceleration.
 - **Nearby devices** lets the app scan for and connect to the selected gimbal over Bluetooth Low Energy.
-- The app requests no internet or location permission. It uses no DJI SDK, account, analytics or background service. Activation and firmware updates are outside its scope.
+- The app requests no internet or location permission. It uses no DJI SDK or account. MediaPipe includes Google Data Transport dependencies. The APK removes internet and network state permissions. Activation and firmware updates are outside its scope.
 
 ## Development
 
-The app uses Kotlin and Jetpack Compose Material 3. With JDK 17, Android SDK 35 and Gradle 8.9 installed, run the following from the repository root.
+The app uses Kotlin and Jetpack Compose Material 3. Gradle fetches the pinned gesture model and verifies its SHA-256 during the build. With JDK 17, Android SDK 35 and Gradle 8.9 installed, run the following from the repository root.
 
 ```sh
 gradle :app:testDebugUnitTest :app:assembleDebug

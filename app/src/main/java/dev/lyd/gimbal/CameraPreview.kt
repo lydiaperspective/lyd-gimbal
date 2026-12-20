@@ -45,6 +45,7 @@ class CameraPreview(private val screen: Main, view: SurfaceView, private val len
         mode = info[CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES]?.maxOrNull() ?: 0
         rotationDegrees = rotation
         val range = info[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]
+        limits = range
         zoom = if (lens.front && range != null) {
             if (closeUp) range.clamp(if (range.lower < 1f) 1f else 1.4f) else range.lower
         } else 1f
@@ -112,6 +113,17 @@ class CameraPreview(private val screen: Main, view: SurfaceView, private val len
     var rotationDegrees = 0
         private set
     private var zoom = 1f
+    private var limits: android.util.Range<Float>? = null
+    private var repeating: CaptureRequest.Builder? = null
+
+    fun zoomBy(factor: Float) = guarded {
+        val builder = repeating ?: return@guarded
+        val current = session ?: return@guarded
+        zoom = limits?.clamp(zoom * factor) ?: return@guarded
+        builder.configure()
+        current.setRepeatingRequest(builder.build(), frames, null)
+        screen.zoomLabel = "%.1f×".format(zoom)
+    }
 
     private fun CaptureRequest.Builder.configure() {
         set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, mode)
@@ -184,6 +196,8 @@ class CameraPreview(private val screen: Main, view: SurfaceView, private val len
                     if (movie != null) addTarget(movie)
                     configure()
                 }
+                repeating = request
+                screen.zoomLabel = "%.1f×".format(zoom)
                 s.setRepeatingRequest(request.build(), frames, null)
                 if (movie != null) {
                     try { clip!!.start() } catch (e: RuntimeException) {

@@ -35,7 +35,9 @@ class Main : ComponentActivity() {
             !following && link.ready && link.move(yaw, pitch, split)
         }
     }
-    private val link = Link(this) { mount.reset() }
+    private val remote = RemoteControls(::handleRemote)
+    var zoomLabel by mutableStateOf("")
+    private val link = Link(this, remote) { mount.reset() }
     private var split by mutableStateOf(false)
     private var camera: CameraPreview? = null
     private var lenses by mutableStateOf(emptyList<Lens>())
@@ -134,6 +136,63 @@ class Main : ComponentActivity() {
         }
     }
 
+    private fun handleRemote(action: ButtonAction) {
+        if (!resumed || !link.ready || !captureReady || timer.isNotEmpty()) return
+        when (action) {
+            ButtonAction.IN -> camera?.zoomBy(1.1f)
+            ButtonAction.OUT -> camera?.zoomBy(1f/1.1f)
+            ButtonAction.SHUTTER -> when {
+                video -> camera?.stopRecording()
+                remote.record -> camera?.record(sound)
+                else -> camera?.shoot()
+            }
+        }
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.device?.isExternal == true && event.keyCode in setOf(
+                android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_VOLUME_DOWN,
+                android.view.KeyEvent.KEYCODE_CAMERA, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                android.view.KeyEvent.KEYCODE_ZOOM_IN, android.view.KeyEvent.KEYCODE_ZOOM_OUT,
+                android.view.KeyEvent.KEYCODE_MEDIA_RECORD, android.view.KeyEvent.KEYCODE_ENTER)) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN && remote.key(event.keyCode)) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    @Composable
+    private fun RemoteSetup() {
+        var open by remember { mutableStateOf(false) }
+        TextButton(onClick = { stop(); remote.enabled = false; open = true }, enabled = !video && timer.isEmpty()) {
+            Text(if (remote.enabled) "Remote on" else "Remote")
+        }
+        if (open) AlertDialog(
+            onDismissRequest = { remote.cancel(); open = false },
+            title = { Text("Osmo buttons") },
+            text = {
+                Column {
+                    Text(remote.prompt)
+                    ButtonAction.entries.forEach { action ->
+                        TextButton(enabled = remote.learning == null, onClick = { remote.learn(action) }) {
+                            Text(action.title + if (remote.mapped(action)) " ✓" else " · Learn")
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(remote.record, { remote.record = it })
+                        Text("Record video instead of photo")
+                    }
+                    Text("Mappings last until disconnect. Check each button before use.", fontSize = 13.sp)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { remote.cancel(); open = false }) { Text("Off") }
+            },
+            confirmButton = {
+                TextButton(enabled = remote.learning == null && ButtonAction.entries.any(remote::mapped),
+                    onClick = { remote.enabled = true; open = false }) { Text("Enable") }
+            })
+    }
+
     private val cameraAccess = registerForActivityResult(RequestPermission()) {
         if (it) startPreview() else cameraError("Enable Camera in Settings for Follow")
     }
@@ -161,6 +220,7 @@ class Main : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("LYD  /  GIMBAL", Modifier.weight(1f), letterSpacing = 2.sp)
+                if (link.ready) RemoteSetup()
                 OutlinedButton(onClick = {
                     when {
                         link.active -> link.close()
@@ -230,7 +290,7 @@ class Main : ComponentActivity() {
                 onDispose { rootView.keepScreenOn = false }
             }
             Shutter()
-            Text(tracking, color = mint)
+            Text("$tracking  $zoomLabel", color = mint)
             if (link.ready) {
                 Text(mount.label, fontSize = 14.sp)
                 if (!mount.armed) {
