@@ -5,6 +5,11 @@ import android.os.*
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.Canvas
@@ -17,7 +22,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -120,18 +124,14 @@ class Main : ComponentActivity() {
                 Text(if (sound) "● REC · Mic on" else "● REC · Silent", color = Color(0xffffac93))
                 Button(onClick = { camera?.stopRecording() }) { Text("Stop video") }
             } else {
-                FilledTonalButton(onClick = { camera?.shoot() }, enabled = captureReady,
+                FilledTonalButton(colors = overlayButtons(), onClick = { camera?.shoot() }, enabled = captureReady,
                     contentPadding = PaddingValues(10.dp)) { Text("Photo") }
                 TextButton(onClick = { waitForPalm() }, enabled = captureReady && selected?.front == true) {
                     Text("Palm 3s")
                 }
-                FilledTonalButton(onClick = { camera?.record(sound) }, enabled = captureReady,
+                FilledTonalButton(colors = overlayButtons(), onClick = { camera?.record(sound) }, enabled = captureReady,
                     contentPadding = PaddingValues(10.dp)) { Text("Video") }
-                TextButton(onClick = {
-                    if (sound) sound = false
-                    else if (checkSelfPermission(RECORD_AUDIO) == 0) sound = true
-                    else mic.launch(RECORD_AUDIO)
-                }) { Text(if (sound) "Mic on" else "Mic off") }
+
             }
         }
     }
@@ -205,6 +205,7 @@ class Main : ComponentActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = mint, onPrimary = ink, background = ink)) {
                 Surface(Modifier.fillMaxSize()) { Controls() }
@@ -214,51 +215,72 @@ class Main : ComponentActivity() {
     }
 
     @Composable
-    private fun Controls() {
-        Column(Modifier.safeDrawingPadding().padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("LYD  /  GIMBAL", Modifier.weight(1f), letterSpacing = 2.sp)
-                if (link.ready) RemoteSetup()
-                OutlinedButton(onClick = {
-                    when {
-                        link.active -> link.close()
-                        canConnect() -> link.search()
-                        else -> bluetoothAccess.launch(arrayOf(BLUETOOTH_SCAN, BLUETOOTH_CONNECT))
-                    }
-                }) { Text(if (link.active) "Disconnect" else "Connect") }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(link.status, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                if (canCrop && selected?.front == true) {
-                    TextButton(enabled = !video && captureReady, onClick = {
-                        closeUp = !closeUp
-                        endPreview()
-                        startPreview()
-                    }) { Text(if (closeUp) "Close" else "Wide") }
-                }
-                var expanded by remember { mutableStateOf(false) }
-                Box {
-                    TextButton(enabled = !video, onClick = {
-                        if (lenses.isEmpty()) cameraAccess.launch(CAMERA)
-                        else expanded = true
-                    }) { Text((selected?.label ?: "Camera") + " ▾") }
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        lenses.forEach { lens ->
-                            DropdownMenuItem(text = { Text(lens.label + " camera") }, onClick = {
-                                expanded = false
+    private fun overlayButtons() = ButtonDefaults.filledTonalButtonColors(
+        containerColor = Color.White.copy(alpha = .18f), contentColor = Color.White,
+        disabledContainerColor = Color.Black.copy(alpha = .24f),
+        disabledContentColor = Color.White.copy(alpha = .52f)
+    )
+
+    @Composable
+    private fun Settings(dismiss: () -> Unit) {
+        AlertDialog(onDismissRequest = dismiss, title = { Text("Settings") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Camera", color = mint)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(enabled = !video, onClick = {
+                    if (sound) sound = false
+                    else if (checkSelfPermission(RECORD_AUDIO) == 0) sound = true
+                    else mic.launch(RECORD_AUDIO)
+                }) { Text(if (sound) "Mic on" else "Mic off") }
+                        if (canCrop && selected?.front == true) {
+                            TextButton(enabled = !video && captureReady, onClick = {
+                                closeUp = !closeUp
                                 endPreview()
-                                mount.reset()
-                                selected = lens
                                 startPreview()
-                            })
+                            }) { Text(if (closeUp) "Use wide" else "Use close") }
                         }
                     }
+                    HorizontalDivider()
+                    Text("Gimbal", Modifier.padding(top = 12.dp), color = mint)
+                    Text(link.status)
+                    if (link.ready) {
+                        Text(mount.label)
+                        Text(mount.result)
+                        Text(link.feedback)
+                        RemoteSetup()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(split, { split = it; mount.reset() },
+                                enabled = !mount.checking && !following)
+                            Text("Split writes")
+                        }
+                        if (mount.armed) TextButton(onClick = { mount.reset() }) { Text("Disarm") }
+                    }
+                    HorizontalDivider()
+                    Text("Follow me · ${selected?.label ?: "Camera"}", Modifier.padding(top = 12.dp), color = mint)
+                    AxisOptions(flipX, flipY, {
+                        stop()
+                        flipX = it
+                        prefs.edit().putBoolean("x-${selected?.id}", it).apply()
+                    }, {
+                        stop()
+                        flipY = it
+                        prefs.edit().putBoolean("y-${selected?.id}", it).apply()
+                    })
+                    Text("Manual arrows", color = mint)
+                    AxisOptions(reversePan, reverseTilt, { stop(); reversePan = it }, { stop(); reverseTilt = it })
                 }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(Modifier.aspectRatio(aspect).clip(RoundedCornerShape(24.dp)).background(Color.Black)) {
+            }, confirmButton = { TextButton(onClick = dismiss) { Text("Done") } })
+    }
+
+    @Composable
+    private fun Controls() {
+        var settings by remember { mutableStateOf(false) }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            // Measure preview and marker together, then crop the overflow equally on both sides.
+            BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
+                val width = maxOf(maxWidth, maxHeight * aspect)
+                Box(Modifier.requiredSize(width, width / aspect)) {
                     AndroidView(factory = { ctx ->
                         SurfaceView(ctx).also { view ->
                             view.holder.addCallback(object : SurfaceHolder.Callback {
@@ -289,71 +311,85 @@ class Main : ComponentActivity() {
                 rootView.keepScreenOn = keepAwake
                 onDispose { rootView.keepScreenOn = false }
             }
-            Shutter()
-            Text("$tracking  $zoomLabel", color = mint)
-            if (link.ready) {
-                Text(mount.label, fontSize = 14.sp)
-                if (!mount.armed) {
-                    Text("Clamp and balance phone · ${mount.balance}", fontSize = 13.sp)
-                    Button(onClick = { mount.arm() }, enabled = mount.canArm) {
+            val shade = Color.Black.copy(alpha = .78f)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                0f to shade, .22f to Color.Transparent, .61f to Color.Transparent, 1f to shade
+            )))
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .38f), RoundedCornerShape(28.dp)),
+                    horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        when {
+                            link.active -> link.close()
+                            canConnect() -> link.search()
+                            else -> bluetoothAccess.launch(arrayOf(BLUETOOTH_SCAN, BLUETOOTH_CONNECT))
+                        }
+                    }) { Text(if (link.active) "Disconnect" else "Connect") }
+                    var expanded by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(enabled = !video, onClick = {
+                            if (lenses.isEmpty()) cameraAccess.launch(CAMERA)
+                            else expanded = true
+                        }) { Text((selected?.label ?: "Camera") + " ▾") }
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            lenses.forEach { lens ->
+                                DropdownMenuItem(text = { Text(lens.label + " camera") }, onClick = {
+                                    expanded = false
+                                    endPreview()
+                                    mount.reset()
+                                    selected = lens
+                                    startPreview()
+                                })
+                            }
+                        }
+                    }
+
+                    TextButton(onClick = { settings = true }) { Text("Settings") }
+                }
+                if (!link.ready && link.status != "Disconnected") {
+                    Text(link.status, Modifier.background(shade, RoundedCornerShape(12.dp)).padding(6.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Text("$tracking  $zoomLabel", Modifier.background(Color.Black.copy(alpha = .55f),
+                    RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 5.dp), color = mint, fontSize = 13.sp)
+                if (link.ready && !mount.armed) {
+                    Text("Clamp and balance · ${mount.balance}", fontSize = 13.sp)
+                    FilledTonalButton(colors = overlayButtons(), onClick = { mount.arm() }, enabled = mount.canArm) {
                         Text("Phone mounted · Zero pan")
                     }
-                } else {
-                    Text(listOf(mount.result, link.feedback).filter { it.isNotEmpty() }.joinToString(" · "),
-                        fontSize = 13.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(split, {
-                            split = it
-                            mount.reset()
-                        }, enabled = !mount.checking && !following)
-                        Text("Split writes", fontSize = 13.sp)
-                        TextButton(onClick = { mount.toggleHold() }, enabled = !following && !mount.checking) {
+                } else if (link.ready) {
+                    if (!following && mount.result.isNotEmpty()) Text(mount.result, fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("←" to (-20 to 0), "↑" to (0 to 20), "↓" to (0 to -20), "→" to (20 to 0))
+                            .forEach { (arrow, axes) ->
+                                FilledTonalButton(colors = overlayButtons(), onClick = { stop(); move(axes.first, axes.second) },
+                                    modifier = Modifier.weight(1f), enabled = link.ready && mount.armed && !mount.checking,
+                                    contentPadding = PaddingValues(8.dp)) { Text(arrow, fontSize = 24.sp) }
+                            }
+                    }
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(colors = overlayButtons(), onClick = { mount.toggleHold() },
+                            enabled = !following && !mount.checking, modifier = Modifier.weight(1f)) {
                             Text(if (mount.holding) "Release" else "Hold")
                         }
-                        TextButton(onClick = { mount.reset() }) { Text("Disarm") }
+                        Button(onClick = {
+                            if (following) stop() else if (followReady) {
+                                mount.release()
+                                following = true
+                            }
+                        }, enabled = following || followReady,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = (if (following) Color(0xffffac93) else mint).copy(alpha = .88f)),
+                            modifier = Modifier.weight(1.5f)) {
+                            Text(if (following) "Stop" else "Follow me")
+                        }
                     }
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("←" to (-20 to 0), "↑" to (0 to 20), "↓" to (0 to -20), "→" to (20 to 0))
-                    .forEach { (arrow, axes) ->
-                        FilledTonalButton(onClick = { stop(); move(axes.first, axes.second) },
-                            modifier = Modifier.weight(1f), enabled = link.ready && mount.armed && !mount.checking,
-                            contentPadding = PaddingValues(8.dp)) { Text(arrow, fontSize = 24.sp) }
-                    }
-            }
-            var directions by remember { mutableStateOf(false) }
-            TextButton(onClick = { stop(); directions = true }) { Text("Direction settings") }
-            if (directions) AlertDialog(
-                onDismissRequest = { directions = false },
-                title = { Text("Direction settings") },
-                text = {
-                    Column {
-                        Text("Follow me · ${selected?.label ?: "Camera"}")
-                        AxisOptions(flipX, flipY, {
-                            flipX = it
-                            prefs.edit().putBoolean("x-${selected?.id}", it).apply()
-                        }, {
-                            flipY = it
-                            prefs.edit().putBoolean("y-${selected?.id}", it).apply()
-                        })
-                        Text("Manual arrows")
-                        AxisOptions(reversePan, reverseTilt, { reversePan = it }, { reverseTilt = it })
-                    }
-                },
-                confirmButton = { TextButton(onClick = { directions = false }) { Text("Done") } }
-            )
-            Button(onClick = {
-                if (following) stop() else if (followReady) {
-                    mount.release()
-                    following = true
-                }
-            }, enabled = following || followReady,
-                colors = ButtonDefaults.buttonColors(containerColor = if (following) Color(0xffffac93) else mint),
-                modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Text(if (following) "Stop" else "Follow me", fontSize = 18.sp)
+                Shutter()
             }
         }
+        if (settings) Settings { settings = false }
         if (link.searching) AlertDialog(onDismissRequest = { link.close() },
             title = { Text("Select your Osmo") },
             text = {
