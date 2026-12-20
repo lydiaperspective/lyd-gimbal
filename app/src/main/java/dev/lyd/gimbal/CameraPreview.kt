@@ -6,7 +6,27 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import kotlin.math.abs
 
-class Selfie(private val screen: Main, view: SurfaceView) : CameraDevice.StateCallback() {
+data class Lens(val id: String, val front: Boolean, val label: String)
+
+fun availableLenses(manager: CameraManager): List<Lens> {
+    val cameras = manager.cameraIdList.mapNotNull { id ->
+        val info = runCatching { manager.getCameraCharacteristics(id) }.getOrNull()
+            ?: return@mapNotNull null
+        val facing = info[CameraCharacteristics.LENS_FACING]
+        val front = facing == CameraCharacteristics.LENS_FACING_FRONT
+        if (!front && facing != CameraCharacteristics.LENS_FACING_BACK) return@mapNotNull null
+        val streams = info[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]
+        if (streams?.getOutputSizes(SurfaceHolder::class.java).isNullOrEmpty()) return@mapNotNull null
+        Lens(id, front, if (front) "Front" else "Rear")
+    }.sortedByDescending { it.front }
+    return cameras.map { lens ->
+        if (cameras.count { it.front == lens.front } > 1)
+            lens.copy(label = "${lens.label} · ${lens.id}")
+        else lens
+    }
+}
+
+class CameraPreview(private val screen: Main, view: SurfaceView, private val lens: Lens) : CameraDevice.StateCallback() {
     private val holder = view.holder
     private var camera: CameraDevice? = null
     private var closed = false
@@ -18,10 +38,7 @@ class Selfie(private val screen: Main, view: SurfaceView) : CameraDevice.StateCa
     @SuppressLint("MissingPermission")
     fun start() = guarded {
         val manager = screen.getSystemService(CameraManager::class.java)
-        val id = manager.cameraIdList.first {
-            manager.getCameraCharacteristics(it)[CameraCharacteristics.LENS_FACING] ==
-                CameraCharacteristics.LENS_FACING_FRONT
-        }
+        val id = lens.id
         val info = manager.getCameraCharacteristics(id)
         rotation = info[CameraCharacteristics.SENSOR_ORIENTATION]!!
         sensor = info[CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE]!!
@@ -86,7 +103,7 @@ class Selfie(private val screen: Main, view: SurfaceView) : CameraDevice.StateCa
             val h = minOf(crop.height().toFloat(), crop.width()/ratio)
             val x = .5f + (face.exactCenterX()-crop.exactCenterX())/w
             val y = .5f + (face.exactCenterY()-crop.exactCenterY())/h
-            val (px, py) = previewPoint(x,y,rotation)
+            val (px, py) = previewPoint(x,y,rotation,lens.front)
             screen.found(px,py)
         }
     }

@@ -17,6 +17,7 @@ class Link(private val context: Context, private val stop: () -> Unit) : Bluetoo
     private var scan by mutableStateOf<ScanCallback?>(null)
     private var current by mutableStateOf<BluetoothGatt?>(null)
     private var output by mutableStateOf<BluetoothGattCharacteristic?>(null)
+    private var channel = Channel<BluetoothGattCharacteristic>()
     private var busy = false
     private var sequence = 0
     val devices = mutableStateMapOf<BluetoothDevice, String>()
@@ -63,8 +64,6 @@ class Link(private val context: Context, private val stop: () -> Unit) : Bluetoo
     }
 
     private fun uuid(code: String) = UUID.fromString("0000$code-0000-1000-8000-00805f9b34fb")
-    private fun BluetoothGatt.channel() = getService(uuid("fff0"))?.getCharacteristic(uuid("fff5"))
-
     override fun onConnectionStateChange(g: BluetoothGatt, code: Int, state: Int) {
         ui.post {
             if (current === g && (code != 0 || state != BluetoothProfile.STATE_CONNECTED || !g.discoverServices()))
@@ -75,9 +74,15 @@ class Link(private val context: Context, private val stop: () -> Unit) : Bluetoo
     override fun onServicesDiscovered(g: BluetoothGatt, code: Int) {
         ui.post {
             if (current !== g) return@post
+            if (code != 0) return@post close("Service discovery failed ($code)")
             val flags = BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE
-            if (code != 0 || (g.channel()?.properties ?: 0) and flags == 0)
-                close("No writable Osmo channel")
+            val services = g.services.filter { it.uuid == uuid("fff0") }
+            if (services.isEmpty()) return@post close("Osmo service FFF0 unavailable")
+            val commands = services.flatMap { it.characteristics }.filter { it.uuid == uuid("fff5") }
+            if (commands.isEmpty()) return@post close("Osmo command FFF5 unavailable")
+            channel.writable = commands.firstOrNull { it.properties and flags != 0 }
+                ?: return@post close("Osmo FFF5 is read-only")
+            if (channel.ready != null) finishSetup()
             else if (!g.requestMtu(64)) close("Cannot negotiate packet size")
         }
     }
@@ -85,12 +90,18 @@ class Link(private val context: Context, private val stop: () -> Unit) : Bluetoo
     override fun onMtuChanged(g: BluetoothGatt, mtu: Int, code: Int) {
         ui.post {
             if (current !== g) return@post
-            // 21 bytes of data and the three-byte ATT header.
-            if (code != 0 || mtu < 24) return@post close("Bluetooth packet size too small")
-            output = g.channel() ?: return@post close("Missing Osmo channel")
-            ui.removeCallbacks(timeout)
-            status = "Connected · Check arrow directions"
+            if (code == 0) channel.mtu = mtu
+            if (channel.writable == null) return@post
+            if (channel.ready == null) return@post close("Bluetooth packet size too small ($mtu)")
+            finishSetup()
         }
+    }
+
+    private fun finishSetup() {
+        if (ready) return
+        output = channel.ready ?: return
+        ui.removeCallbacks(timeout)
+        status = "Connected · Check arrow directions"
     }
 
     fun move(yaw: Int, pitch: Int) {
@@ -116,6 +127,7 @@ class Link(private val context: Context, private val stop: () -> Unit) : Bluetoo
     fun close(reason: String = "Disconnected") {
         stop()
         stopScan()
+        channel = Channel()
         output = null
         busy = false
         current?.close()

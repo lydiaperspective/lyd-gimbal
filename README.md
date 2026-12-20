@@ -1,8 +1,8 @@
 # Lyd Gimbal
 
-Control a DJI Osmo Mobile 3 over Bluetooth and keep one face in frame using your phone’s front camera. Lyd Gimbal runs offline on Android 13 or newer and is designed for a Pixel 10 mounted in portrait.
+Control a DJI Osmo Mobile 3 over Bluetooth and keep one face in frame using your phone’s front or rear camera. Lyd Gimbal runs offline on Android 13 or newer and is designed for a Pixel 10 mounted in portrait.
 
-[Download v0.1.4-dev](https://github.com/lydiaperspective/lyd-gimbal/releases/download/v0.1.4-dev/Lyd-Gimbal-dev.apk) · [All releases](https://github.com/lydiaperspective/lyd-gimbal/releases) · [Build history](https://github.com/lydiaperspective/lyd-gimbal/actions/workflows/dev.yml)
+[Download a signed APK](https://github.com/lydiaperspective/lyd-gimbal/releases) · [Build history](https://github.com/lydiaperspective/lyd-gimbal/actions/workflows/dev.yml)
 
 > **Experimental hardware support.** The signed APK passed automated motion tests and signature verification. Motor response on the Osmo Mobile 3 still needs a physical test. Check both axes before enabling **Follow me**.
 
@@ -16,11 +16,17 @@ For automatic update checks, use [Obtainium](https://github.com/ImranR98/Obtaini
 
 For manual installation, download the APK from [Releases](https://github.com/lydiaperspective/lyd-gimbal/releases). If you installed the original debug APK, uninstall it once before installing the signed build. Android requires matching signatures for updates.
 
+## Switch cameras
+
+Tap **Front ▾** or **Rear ▾** next to the connection status and select a camera. The front preview is mirrored. The rear preview is unmirrored. The menu lists cameras Android exposes individually. Some phones group several physical lenses under one rear camera.
+
+Switching keeps Bluetooth connected and stops tracking. Check both arrows and the face marker with the new camera, then tap **Follow me** again. Face detection support can vary between cameras.
+
 ## First session
 
 1. Secure and balance the phone. Place the gimbal on a stable stand with room to move, then power it on. Enable Bluetooth and disconnect other controllers.
 2. Open Lyd Gimbal, allow **Camera**, tap **Connect**, and allow **Nearby devices**. Select your Osmo.
-3. **Test the arrows one tap at a time.** Stand to the right of center in the mirrored preview. Tap → and check that your face moves closer to the center of the screen. Repeat vertically with ↑ when your face is above center. If an axis moves away, toggle **Reverse pan** or **Reverse tilt** and retest.
+3. **Test the arrows one tap at a time.** Stand to the right of center in the preview. Tap → and check that your face moves closer to the center of the screen. Repeat vertically with ↑ when your face is above center. If an axis moves away, toggle **Reverse pan** or **Reverse tilt** and retest.
 4. Once both axes respond correctly, stand alone in view. Check that the mint ring follows your face, tap **Follow me**, and move slowly.
 5. Tap **Stop** to end tracking. A movement already sent may finish. Leaving the app closes the camera and Bluetooth connection.
 

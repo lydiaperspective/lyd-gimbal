@@ -32,7 +32,9 @@ private val ink = Color(0xff101619)
 class Main : ComponentActivity() {
     private val ui = Handler(Looper.getMainLooper())
     private val link = Link(this) { stop() }
-    private var camera: Selfie? = null
+    private var camera: CameraPreview? = null
+    private var lenses by mutableStateOf(emptyList<Lens>())
+    private var selected by mutableStateOf<Lens?>(null)
     private var preview: SurfaceView? = null
     private var resumed = false
     private var lastStep = 0L
@@ -79,7 +81,26 @@ class Main : ComponentActivity() {
                     }
                 }) { Text(if (link.active) "Disconnect" else "Connect") }
             }
-            Text(link.status, style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(link.status, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                var expanded by remember { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = {
+                        if (lenses.isEmpty()) cameraAccess.launch(CAMERA)
+                        else expanded = true
+                    }) { Text((selected?.label ?: "Camera") + " ▾") }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        lenses.forEach { lens ->
+                            DropdownMenuItem(text = { Text(lens.label + " camera") }, onClick = {
+                                expanded = false
+                                endPreview()
+                                selected = lens
+                                startPreview()
+                            })
+                        }
+                    }
+                }
+            }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(Modifier.aspectRatio(aspect).clip(RoundedCornerShape(24.dp)).background(Color.Black)) {
                     AndroidView(factory = { ctx ->
@@ -154,7 +175,7 @@ class Main : ComponentActivity() {
         val now = SystemClock.elapsedRealtime()
         if (now-lastStep < 165) return
         lastStep = now
-        link.move(if (reversePan) -x else x, if (reverseTilt) -y else y)
+        link.move(panCommand(x, selected?.front ?: true, reversePan), if (reverseTilt) -y else y)
     }
 
     fun found(x: Float, y: Float) {
@@ -176,8 +197,15 @@ class Main : ComponentActivity() {
 
     private fun startPreview() {
         val view = preview ?: return
-        if (resumed && camera == null && checkSelfPermission(CAMERA) == 0)
-            camera = Selfie(this,view).also { it.start() }
+        if (!resumed || camera != null || checkSelfPermission(CAMERA) != 0) return
+        lenses = runCatching {
+            availableLenses(getSystemService(android.hardware.camera2.CameraManager::class.java))
+        }.getOrDefault(emptyList())
+        val lens = lenses.firstOrNull { it.id == selected?.id } ?: lenses.firstOrNull()
+            ?: return cameraError("No camera available")
+        selected = lens
+        lost("Opening camera…")
+        camera = CameraPreview(this, view, lens).also { it.start() }
     }
 
     private fun endPreview() {

@@ -5,12 +5,20 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-fun previewPoint(x: Float, y: Float, rotation: Int) = when (rotation) {
-    90 -> y to x
-    270 -> 1-y to 1-x
-    180 -> x to 1-y
-    else -> 1-x to y
+fun previewPoint(x: Float, y: Float, rotation: Int, front: Boolean): Pair<Float, Float> {
+    // Camera2 mirrors only the front preview.
+    val (u, v) = when (rotation) {
+        90 -> 1-y to x
+        270 -> y to 1-x
+        180 -> 1-x to 1-y
+        else -> x to y
+    }
+    return (if (front) 1-u else u) to v
 }
+
+// Keep arrow directions relative to the preview when the camera faces away.
+fun panCommand(x: Int, front: Boolean, reversed: Boolean) =
+    if (front == reversed) -x else x
 
 fun correction(offset: Float): Int {
     val error = abs(offset) - .065f

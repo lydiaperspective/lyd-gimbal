@@ -12,8 +12,17 @@ class MotionTest {
     }
 
     @Test fun portrait() {
-        assertEquals(.25f to .75f, previewPoint(.25f,.75f,270))
-        assertEquals(.75f to .25f, previewPoint(.25f,.75f,90))
+        assertEquals(.25f to .75f, previewPoint(.25f,.75f,270,true))
+        assertEquals(.75f to .25f, previewPoint(.25f,.75f,90,true))
+    }
+
+    @Test fun rearPreviewAndPan() {
+        assertEquals(.25f to .25f, previewPoint(.25f,.75f,90,false))
+        assertEquals(.75f to .75f, previewPoint(.25f,.75f,270,false))
+        assertEquals(20, panCommand(20, true, false))
+        assertEquals(-20, panCommand(20, false, false))
+        assertEquals(20, panCommand(20, false, true))
+        assertEquals(-20, panCommand(20, true, true))
     }
 
     @Test fun packet() {
