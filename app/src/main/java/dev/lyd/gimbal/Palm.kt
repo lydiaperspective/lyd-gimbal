@@ -10,13 +10,14 @@ import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.gesturerecognizer.GestureRecognizer
 
-// Only run while the user has armed a one-shot selfie.
-class Palm(private val view: SurfaceView, private val rotation: Int, private val detected: (Boolean) -> Unit) {
+// One recognizer per active preview. Never queue multiple frame copies.
+class Palm(private val view: SurfaceView, private val rotation: Int, private val detected: (Boolean?) -> Unit) {
     private val thread = HandlerThread("Palm").apply { start() }
     private val worker = Handler(thread.looper)
     private var model: GestureRecognizer? = null
     @Volatile private var closed = false
-    private var hits = 0
+    private val buffer = Bitmap.createBitmap(400,300,Bitmap.Config.ARGB_8888)
+    private var copyFailures = 0
 
     fun start() {
         worker.post {
@@ -27,20 +28,25 @@ class Palm(private val view: SurfaceView, private val rotation: Int, private val
                     .build()
                 model = GestureRecognizer.createFromOptions(view.context.applicationContext, options)
                 sample()
-            } catch (e: Exception) { finish(false) }
-            catch (e: LinkageError) { finish(false) }
+            } catch (e: Exception) { report(null) }
+            catch (e: LinkageError) { report(null) }
         }
     }
 
     private fun sample() {
         if (closed) return
-        val buffer = Bitmap.createBitmap(400,300,Bitmap.Config.ARGB_8888)
         try {
             PixelCopy.request(view, buffer, { code ->
                 if (!closed) {
                     try {
-                        if (code != PixelCopy.SUCCESS) error("Preview unavailable")
-                        val upright = Bitmap.createBitmap(buffer,0,0,400,300,
+                        if (code != PixelCopy.SUCCESS) {
+                            if (++copyFailures < 6) worker.postDelayed({ sample() }, 250)
+                            else report(null)
+                            return@request
+                        }
+                        copyFailures = 0
+                        val upright = if (rotation == 0) buffer.copy(Bitmap.Config.ARGB_8888, false)
+                        else Bitmap.createBitmap(buffer,0,0,400,300,
                             Matrix().apply { postRotate(rotation.toFloat()) },true)
                         val image = BitmapImageBuilder(upright).build()
                         val palm = try {
@@ -48,15 +54,15 @@ class Palm(private val view: SurfaceView, private val rotation: Int, private val
                                 it.categoryName() == "Open_Palm" && it.score() >= .7f
                             }
                         } finally { image.close() }
-                        hits = if (palm) hits+1 else 0
-                        if (hits >= 2) finish(true) else worker.postDelayed({ sample() }, 180)
-                    } catch (e: Exception) { finish(false) }
+                        report(palm)
+                        if (!closed) worker.postDelayed({ sample() }, 200)
+                    } catch (e: Exception) { report(null) }
                 }
             }, worker)
-        } catch (e: Exception) { finish(false) }
+        } catch (e: Exception) { report(null) }
     }
 
-    private fun finish(ok: Boolean) {
+    private fun report(ok: Boolean?) {
         view.post { if (!closed) detected(ok) }
     }
 

@@ -95,12 +95,14 @@ class Main : ComponentActivity() {
 
     fun recording(active: Boolean) {
         if (active == video) return
+        if (active) cancelPalm()
         video = active
         requestedOrientation = if (active) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED
             else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
     }
     var canCrop by mutableStateOf(false)
     private var closeUp by mutableStateOf(false)
+    private var palmEnabled by mutableStateOf(false)
     private var palm: Palm? = null
     private var timer by mutableStateOf("")
     private var sound by mutableStateOf(false)
@@ -118,10 +120,14 @@ class Main : ComponentActivity() {
         palm = null
         timer = ""
         ui.removeCallbacks(countdown)
-        ui.removeCallbacks(expirePalm)
     }
 
-    private val expirePalm = Runnable { cancelPalm() }
+    private fun setPalmMode(enabled: Boolean) {
+        palmEnabled = enabled
+        prefs.edit().putBoolean("palmEnabled", enabled).apply()
+        if (!enabled) cancelPalm()
+    }
+
     private val countdown = object : Runnable {
         override fun run() {
             val remaining = timer.toIntOrNull() ?: return
@@ -129,23 +135,25 @@ class Main : ComponentActivity() {
                 timer = (remaining-1).toString()
                 ui.postDelayed(this,1000)
             } else {
-                cancelPalm()
-                if (captureReady && !video) camera?.shoot()
+                timer = ""
+                if (palmEnabled && resumed && captureReady && !video && palm != null) camera?.shoot()
             }
         }
     }
 
-    private fun waitForPalm() {
+    private fun watchPalm() {
         val view = preview ?: return
         val current = camera ?: return
-        timer = "Show open palm"
-        ui.postDelayed(expirePalm,30000)
-        palm = Palm(view, current.rotationDegrees) { ok ->
-            cancelPalm()
-            if (ok && current === camera && captureReady && !video) {
+        val trigger = PalmTrigger()
+        palm = Palm(view, current.rotationDegrees) { open ->
+            if (open == null) {
+                setPalmMode(false)
+                notice("Palm detection unavailable")
+            } else if (resumed && palmEnabled && current === camera && captureReady && !video &&
+                trigger.sample(open, timer.isNotEmpty())) {
                 timer = "3"
                 ui.postDelayed(countdown,1000)
-            } else notice("Palm detection unavailable")
+            }
         }.also { it.start() }
     }
 
@@ -155,16 +163,19 @@ class Main : ComponentActivity() {
             horizontalArrangement = Arrangement.SpaceEvenly) {
             if (timer.isNotEmpty()) {
                 Text(timer, color = mint, fontSize = 20.sp)
-                TextButton(onClick = { cancelPalm() }) { Text("Cancel") }
+                TextButton(onClick = {
+                    timer = ""
+                    ui.removeCallbacks(countdown)
+                }) { Text("Cancel") }
+                TextButton(onClick = { setPalmMode(false) }) { Text("Turn off") }
             } else if (video) {
                 Text(if (sound) "● REC · Mic on" else "● REC · Silent", color = Color(0xffffac93))
                 Button(onClick = { camera?.stopRecording() }) { Text("Stop video") }
             } else {
                 FilledTonalButton(colors = overlayButtons(), onClick = { camera?.shoot() }, enabled = captureReady,
                     contentPadding = PaddingValues(10.dp)) { Text("Photo") }
-                TextButton(onClick = { waitForPalm() }, enabled = captureReady && selected?.front == true) {
-                    Text("Palm 3s")
-                }
+                FilterChip(selected = palmEnabled, onClick = { setPalmMode(!palmEnabled) },
+                    label = { Text(if (palmEnabled) "Palm on · 3s" else "Palm off") })
                 FilledTonalButton(colors = overlayButtons(), onClick = { camera?.record(sound) }, enabled = captureReady,
                     contentPadding = PaddingValues(10.dp)) { Text("Video") }
 
@@ -243,6 +254,7 @@ class Main : ComponentActivity() {
         super.onCreate(state)
         speed = FollowSpeed.entries.getOrNull(prefs.getInt("followSpeed", FollowSpeed.BRISK.ordinal))
             ?: FollowSpeed.BRISK
+        palmEnabled = prefs.getBoolean("palmEnabled", false)
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = mint, onPrimary = ink, background = ink)) {
@@ -414,6 +426,11 @@ class Main : ComponentActivity() {
     @Composable
     private fun Controls() {
         var settings by remember { mutableStateOf(false) }
+        val watching = palmEnabled && captureReady && !video && !settings && !link.searching
+        DisposableEffect(watching, displayDegrees, camera) {
+            if (watching) watchPalm()
+            onDispose { cancelPalm() }
+        }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             // Measure preview and marker together, then crop the overflow equally on both sides.
             BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
@@ -460,7 +477,7 @@ class Main : ComponentActivity() {
                 }
             }
             val rootView = androidx.compose.ui.platform.LocalView.current
-            val keepAwake = mount.holding || targeting || following || video || timer.isNotEmpty()
+            val keepAwake = watching || mount.holding || targeting || following || video || timer.isNotEmpty()
             DisposableEffect(rootView, keepAwake) {
                 rootView.keepScreenOn = keepAwake
                 onDispose { rootView.keepScreenOn = false }

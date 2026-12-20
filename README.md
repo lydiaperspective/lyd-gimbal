@@ -48,7 +48,7 @@ Switching keeps Bluetooth connected and stops tracking. Confirm the mount again 
 ## Photos and video
 
 - **Photo** saves a JPEG to **DCIM/Lyd Gimbal**. **Video** starts an MP4 there. Tap **Stop video** to finish. The app also ends recording when you leave it. Videos are silent unless you enable **Settings → Mic** before recording. Grant microphone access before connecting the gimbal, since a permission prompt can interrupt the connection.
-- **Palm 3s** arms one front-camera selfie for 30 seconds. Show an open palm until the countdown begins, then lower your hand. Tap **Cancel** to disarm. The bundled [MediaPipe Gesture Recognizer](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer) processes the preview on the phone.
+- Tap **Palm off** to enable **Palm on · 3s** on either camera. Show an open palm to start a three-second photo countdown. Lower your hand for about one second after each shot before raising it again. **Cancel** skips just that photo. **Turn off** disables detection. The app remembers your choice between launches and keeps the viewfinder awake while watching. Detection pauses during video, settings, Bluetooth selection and background use. The bundled [MediaPipe Gesture Recognizer](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer) processes the preview on the phone.
 - **Wide / Close** switches front framing on cameras with zoom support. The closer view can be a digital crop of the same sensor.
 
 ## Osmo shutter and zoom
