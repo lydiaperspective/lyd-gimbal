@@ -25,6 +25,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,8 +68,6 @@ class Main : ComponentActivity() {
     private var speed by mutableStateOf(FollowSpeed.BRISK)
     private var flipX by mutableStateOf(false)
     private var flipY by mutableStateOf(false)
-    private var reversePan by mutableStateOf(false)
-    private var reverseTilt by mutableStateOf(false)
     var aspect by mutableFloatStateOf(.75f)
     private val stale = Runnable { candidates = emptyList(); lost("Waiting for camera") }
 
@@ -96,6 +98,7 @@ class Main : ComponentActivity() {
     fun recording(active: Boolean) {
         if (active == video) return
         if (active) cancelPalm()
+        if (active) recordStart = SystemClock.elapsedRealtime()
         video = active
         requestedOrientation = if (active) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED
             else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
@@ -157,30 +160,83 @@ class Main : ComponentActivity() {
         }.also { it.start() }
     }
 
-    @Composable
-    private fun Shutter() {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly) {
-            if (timer.isNotEmpty()) {
-                Text(timer, color = mint, fontSize = 20.sp)
-                TextButton(onClick = {
-                    timer = ""
-                    ui.removeCallbacks(countdown)
-                }) { Text("Cancel") }
-                TextButton(onClick = { setPalmMode(false) }) { Text("Turn off") }
-            } else if (video) {
-                Text(if (sound) "● REC · Mic on" else "● REC · Silent", color = Color(0xffffac93))
-                Button(onClick = { camera?.stopRecording() }) { Text("Stop video") }
-            } else {
-                FilledTonalButton(colors = overlayButtons(), onClick = { camera?.shoot() }, enabled = captureReady,
-                    contentPadding = PaddingValues(10.dp)) { Text("Photo") }
-                FilterChip(selected = palmEnabled, onClick = { setPalmMode(!palmEnabled) },
-                    label = { Text(if (palmEnabled) "Palm on · 3s" else "Palm off") })
-                FilledTonalButton(colors = overlayButtons(), onClick = { camera?.record(sound) }, enabled = captureReady,
-                    contentPadding = PaddingValues(10.dp)) { Text("Video") }
+    private var captureMode by mutableStateOf(CaptureMode.PHOTO)
+    private var recordStart = 0L
 
+    private fun capture() {
+        when {
+            timer.isNotEmpty() -> {
+                timer = ""
+                ui.removeCallbacks(countdown)
+            }
+            video -> camera?.stopRecording()
+            !captureReady -> return
+            captureMode == CaptureMode.VIDEO -> camera?.record(sound)
+            else -> camera?.shoot()
+        }
+    }
+
+    private fun toggleMic() {
+        if (sound) sound = false
+        else if (checkSelfPermission(RECORD_AUDIO) == 0) sound = true
+        else mic.launch(RECORD_AUDIO)
+    }
+
+    private fun toggleFollow() {
+        when {
+            following || targeting -> stop()
+            !link.ready -> notice("Connect your Osmo first")
+            !mount.armed -> notice("Confirm the phone is mounted first")
+            !followReady -> notice("Wait for one face in the preview")
+            else -> {
+                mount.release()
+                following = true
             }
         }
+    }
+
+    @Composable
+    private fun Shutter() {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                var expanded by remember { mutableStateOf(false) }
+                IconButton(enabled = !video && timer.isEmpty(), onClick = {
+                    if (lenses.isEmpty()) cameraAccess.launch(CAMERA)
+                    else if (lenses.size == 2) switchLens(lenses.first { it != selected })
+                    else expanded = true
+                }, modifier = Modifier.background(shade, CircleShape)) {
+                    Icon(Icons.Default.Refresh, "Switch camera", tint = Color.White)
+                }
+                DropdownMenu(expanded, { expanded = false }) {
+                    lenses.forEach { lens ->
+                        DropdownMenuItem(text = { Text(lens.label) }, onClick = {
+                            expanded = false
+                            switchLens(lens)
+                        })
+                    }
+                }
+            }
+            CaptureButton(captureMode, video, captureReady, timer.isNotEmpty(), ::capture)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                val active = following || targeting
+                Button(onClick = ::toggleFollow, contentPadding = PaddingValues(horizontal = 12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (active) mint else shade,
+                        contentColor = if (active) ink else Color.White
+                    )) { Text(if (active) "Stop" else "Follow") }
+            }
+        }
+        if (!video && timer.isEmpty()) {
+            ModeSelector(captureMode) { captureMode = it }
+        }
+    }
+
+    private fun switchLens(lens: Lens) {
+        if (lens == selected || video) return
+        endPreview()
+        mount.reset()
+        selected = lens
+        startPreview()
     }
 
     private fun handleRemote(action: ButtonAction) {
@@ -188,11 +244,7 @@ class Main : ComponentActivity() {
         when (action) {
             ButtonAction.IN -> camera?.zoomBy(1.1f)
             ButtonAction.OUT -> camera?.zoomBy(1f/1.1f)
-            ButtonAction.SHUTTER -> when {
-                video -> camera?.stopRecording()
-                remote.record -> camera?.record(sound)
-                else -> camera?.shoot()
-            }
+            ButtonAction.SHUTTER -> capture()
         }
     }
 
@@ -217,17 +269,14 @@ class Main : ComponentActivity() {
             onDismissRequest = { remote.cancel(); open = false },
             title = { Text("Osmo buttons") },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(remote.prompt)
                     ButtonAction.entries.forEach { action ->
                         TextButton(enabled = remote.learning == null, onClick = { remote.learn(action) }) {
                             Text(action.title + if (remote.mapped(action)) " ✓" else " · Learn")
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(remote.record, { remote.record = it })
-                        Text("Record video instead of photo")
-                    }
+                    Text("The shutter uses the current Photo or Video mode.")
                     Text("Mappings last until disconnect. Check each button before use.", fontSize = 13.sp)
                 }
             },
@@ -265,24 +314,15 @@ class Main : ComponentActivity() {
     }
 
     @Composable
-    private fun overlayButtons() = ButtonDefaults.filledTonalButtonColors(
-        containerColor = Color.White.copy(alpha = .18f), contentColor = Color.White,
-        disabledContainerColor = Color.Black.copy(alpha = .24f),
-        disabledContentColor = Color.White.copy(alpha = .52f)
-    )
-
-    @Composable
     private fun Settings(dismiss: () -> Unit) {
         AlertDialog(onDismissRequest = dismiss, title = { Text("Settings") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text("Camera", color = mint)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(enabled = !video, onClick = {
-                    if (sound) sound = false
-                    else if (checkSelfPermission(RECORD_AUDIO) == 0) sound = true
-                    else mic.launch(RECORD_AUDIO)
-                }) { Text(if (sound) "Mic on" else "Mic off") }
+                        TextButton(enabled = !video, onClick = ::toggleMic) {
+                            Text(if (sound) "Mic on" else "Mic off")
+                        }
                         if (canCrop && selected?.front == true) {
                             TextButton(enabled = !video && captureReady, onClick = {
                                 closeUp = !closeUp
@@ -304,6 +344,19 @@ class Main : ComponentActivity() {
                                 enabled = !mount.checking && !following)
                             Text("Split writes")
                         }
+                        if (mount.armed && !following && !targeting) {
+                            Text("Position hold", color = mint)
+                            if (!mount.holding) {
+                                Text("On a stand, run each test once. Each moves the phone by up to 2°.", fontSize = 13.sp)
+                                Row {
+                                    TextButton(onClick = { calibrate(20,0) }, enabled = !mount.checking && mount.canArm) { Text("Test pan") }
+                                    TextButton(onClick = { calibrate(0,20) }, enabled = !mount.checking && mount.canArm) { Text("Test tilt") }
+                                }
+                            }
+                            TextButton(onClick = { mount.toggleHold() }, enabled = !mount.checking) {
+                                Text(if (mount.holding) "Release hold" else "Hold position")
+                            }
+                        }
                         if (mount.armed) TextButton(onClick = { mount.reset() }) { Text("Disarm") }
                     }
                     HorizontalDivider()
@@ -318,47 +371,51 @@ class Main : ComponentActivity() {
                         flipY = it
                         prefs.edit().putBoolean("y-${selected?.id}", it).apply()
                     })
-                    Text("Manual arrows", color = mint)
-                    AxisOptions(reversePan, reverseTilt, { stop(); reversePan = it }, { stop(); reverseTilt = it })
                 }
             }, confirmButton = { TextButton(onClick = dismiss) { Text("Done") } })
     }
 
     @Composable
     private fun Toolbar(openSettings: () -> Unit) {
-        Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .38f), RoundedCornerShape(28.dp)),
-            horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(openSettings, Modifier.background(shade, CircleShape)) {
+                Icon(Icons.Default.Settings, "Settings", tint = Color.White)
+            }
             TextButton(onClick = {
                 when {
                     link.active -> link.close()
                     canConnect() -> link.search()
                     else -> bluetoothAccess.launch(arrayOf(BLUETOOTH_SCAN, BLUETOOTH_CONNECT))
                 }
-            }) { Text(if (link.active) "Disconnect" else "Connect") }
-            var expanded by remember { mutableStateOf(false) }
-            Box {
-                TextButton(enabled = !video, onClick = {
-                    if (lenses.isEmpty()) cameraAccess.launch(CAMERA)
-                    else expanded = true
-                }) { Text((selected?.label ?: "Camera") + " ▾") }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    lenses.forEach { lens ->
-                        DropdownMenuItem(text = { Text(lens.label + " camera") }, onClick = {
-                            expanded = false
-                            endPreview()
-                            mount.reset()
-                            selected = lens
-                            startPreview()
-                        })
-                    }
+            }, colors = ButtonDefaults.textButtonColors(containerColor = shade,
+                contentColor = if (link.ready) mint else Color.White)) {
+                Text(when {
+                    link.ready -> "Disconnect"
+                    link.active -> "Cancel"
+                    else -> "Connect"
+                })
+            }
+            if (captureMode == CaptureMode.PHOTO) {
+                TextButton(onClick = { setPalmMode(!palmEnabled) },
+                    colors = ButtonDefaults.textButtonColors(
+                        containerColor = if (palmEnabled) mint else shade,
+                        contentColor = if (palmEnabled) ink else Color.White
+                    )) { Text(if (palmEnabled) "Palm 3s" else "Palm off") }
+            } else {
+                TextButton(onClick = ::toggleMic, enabled = !video,
+                    colors = ButtonDefaults.textButtonColors(containerColor = shade, contentColor = Color.White)) {
+                    Text(if (sound) "Mic on" else "Mic off")
                 }
             }
+        }
+        if (!link.ready && link.status != "Disconnected") Status(link.status)
+    }
 
-            TextButton(onClick = { openSettings() }) { Text("Settings") }
-        }
-        if (!link.ready && link.status != "Disconnected") {
-            Text(link.status, Modifier.background(shade, RoundedCornerShape(12.dp)).padding(6.dp))
-        }
+    @Composable
+    private fun Status(message: String) {
+        Text(message, Modifier.background(shade, CircleShape).padding(horizontal=14.dp,vertical=6.dp),
+            color = Color.White, fontSize = 13.sp)
     }
 
     @Composable
@@ -385,48 +442,29 @@ class Main : ComponentActivity() {
 
     @Composable
     private fun Movement() {
-        Text("$tracking  $zoomLabel", Modifier.background(Color.Black.copy(alpha = .55f),
-            RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 5.dp), color = mint, fontSize = 13.sp)
+        if (video) RecordingClock(recordStart,sound)
+        if (timer.isNotEmpty()) Status("$timer · Tap shutter to cancel")
         if (link.ready && !mount.armed) {
-            Text("Clamp and balance · ${mount.balance}", fontSize = 13.sp)
-            FilledTonalButton(colors = overlayButtons(), onClick = { mount.arm() }, enabled = mount.canArm) {
-                Text("Phone mounted · Zero pan")
-            }
-        } else if (link.ready) {
-            if (following) SpeedControl()
-            if (!following && mount.result.isNotEmpty()) Text(mount.result, fontSize = 13.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("←" to (-20 to 0), "↑" to (0 to 20), "↓" to (0 to -20), "→" to (20 to 0))
-                    .forEach { (arrow, axes) ->
-                        FilledTonalButton(colors = overlayButtons(), onClick = { stop(); move(axes.first, axes.second) },
-                            modifier = Modifier.weight(1f), enabled = link.ready && mount.armed && !mount.checking,
-                            contentPadding = PaddingValues(8.dp)) { Text(arrow, fontSize = 24.sp) }
-                    }
-            }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(colors = overlayButtons(), onClick = { mount.toggleHold() },
-                    enabled = !following && !targeting && !mount.checking, modifier = Modifier.weight(1f)) {
-                    Text(if (mount.holding) "Release" else "Hold")
-                }
-                Button(onClick = {
-                    if (following || targeting) stop() else if (followReady) {
-                        mount.release()
-                        following = true
-                    }
-                }, enabled = following || targeting || followReady,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = (if (following) Color(0xffffac93) else mint).copy(alpha = .88f)),
-                    modifier = Modifier.weight(1.5f)) {
-                    Text(if (following || targeting) "Stop" else "Follow me")
-                }
+            TextButton(onClick = { releaseTarget("Tap to track"); mount.arm() },
+                enabled = mount.canArm, colors = ButtonDefaults.textButtonColors(
+                    containerColor = shade, disabledContainerColor = shade, disabledContentColor = Color.White)) {
+                Text(if (mount.canArm) "Confirm phone mounted" else mount.balance)
             }
         }
+        if (mount.holding) TextButton(onClick = { mount.release() }) { Text("Release hold") }
+        if (following) SpeedControl()
+        val message = when {
+            following || targeting || !captureReady -> tracking
+            candidates.size > 1 -> "Tap a face"
+            else -> ""
+        }
+        Status(listOf(message, zoomLabel).filter { it.isNotBlank() }.joinToString("  ·  "))
     }
 
     @Composable
     private fun Controls() {
         var settings by remember { mutableStateOf(false) }
-        val watching = palmEnabled && captureReady && !video && !settings && !link.searching
+        val watching = palmEnabled && captureMode == CaptureMode.PHOTO && captureReady && !video && !settings && !link.searching
         DisposableEffect(watching, displayDegrees, camera) {
             if (watching) watchPalm()
             onDispose { cancelPalm() }
@@ -493,7 +531,7 @@ class Main : ComponentActivity() {
                         Toolbar { settings = true }
                     }
                     Column(Modifier.align(Alignment.CenterEnd).width(panel)
-                        .background(Color.Black.copy(alpha = .38f), RoundedCornerShape(22.dp))
+
                         .verticalScroll(rememberScrollState()).padding(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         Movement()
@@ -626,18 +664,17 @@ class Main : ComponentActivity() {
         move(correction(x-.5f, speed), correction(.5f-y, speed))
     }
 
+    private fun calibrate(yaw: Int, pitch: Int) {
+        if (!mount.armed || mount.holding || mount.checking || following || targeting || !mount.canArm) return
+        if (link.move(yaw, pitch, split)) mount.check(yaw, pitch)
+    }
+
     private fun move(x: Int, y: Int) {
-        if (!mount.armed || mount.checking) return
-        if (x == 0 && y == 0) return
+        if (!following || !mount.armed || mount.checking || (x == 0 && y == 0)) return
         val now = SystemClock.elapsedRealtime()
-        val timing = if (following) speed else FollowSpeed.ORIGINAL
-        if (now-lastStep < timing.intervalMs) return
-        val front = selected?.front ?: true
-        val (yaw, pitch) = if (following) directions(x, y, front, flipX, flipY)
-            else directions(x, y, front, reversePan, reverseTilt)
-        if (!link.move(yaw, pitch, split, timing.travel)) return
-        lastStep = now
-        if (!following) mount.check(yaw, pitch)
+        if (now-lastStep < speed.intervalMs) return
+        val (yaw, pitch) = directions(x, y, selected?.front ?: true, flipX, flipY)
+        if (link.move(yaw, pitch, split, speed.travel)) lastStep = now
     }
 
     fun found(x: Float, y: Float) {

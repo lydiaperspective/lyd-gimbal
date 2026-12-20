@@ -17,7 +17,6 @@ class RemoteControls(private val fire: (ButtonAction) -> Unit) {
     var prompt by mutableStateOf("Keep the stand still during setup.")
         private set
     var enabled by mutableStateOf(false)
-    var record by mutableStateOf(false)
     private var phase = 0
     fun mapped(action: ButtonAction) = bindings.containsKey(action)
     fun clear() {

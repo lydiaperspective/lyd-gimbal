@@ -16,7 +16,7 @@ fun previewPoint(x: Float, y: Float, rotation: Int, front: Boolean): Pair<Float,
     return (if (front) 1-u else u) to v
 }
 
-// Keep arrow directions relative to the preview when the camera faces away.
+// Keep tracking directions relative to the preview when the camera faces away.
 fun panCommand(x: Int, front: Boolean, reversed: Boolean) =
     if (front == reversed) -x else x
 

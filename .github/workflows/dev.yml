@@ -79,4 +79,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "v$VERSION" Lyd-Gimbal-dev.apk --prerelease --target "$GITHUB_SHA" \
-            --title "Lyd Gimbal $VERSION" --notes "Experimental build from $GITHUB_SHA. Check arrow directions before following."
+            --title "Lyd Gimbal $VERSION" --notes "Experimental build from $GITHUB_SHA. Confirm the mount before following."

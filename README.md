@@ -4,7 +4,7 @@ Control a DJI Osmo Mobile 3 over Bluetooth and keep one face in frame using your
 
 [Download a signed APK](https://github.com/lydiaperspective/lyd-gimbal/releases) · [Build history](https://github.com/lydiaperspective/lyd-gimbal/actions/workflows/dev.yml)
 
-> **Experimental hardware support.** The signed APK passed automated motion tests and signature verification. Manual arrows have worked on an Osmo Mobile 3. Automatic tracking still needs hardware verification. Check both axes before enabling **Follow me**.
+> **Experimental hardware support.** The signed APK passed automated motion tests and signature verification. Automatic tracking and camera controls still need testing on your device.
 
 ## Install and update
 
@@ -18,7 +18,7 @@ For manual installation, download the APK from [Releases](https://github.com/lyd
 
 ## Full-screen viewfinder
 
-The live preview fills the display with a centered crop. Saved photos and videos can include more of the scene than the preview. The top overlay contains the Bluetooth connection, camera picker and **Settings**. Capture, Hold, Follow and manual movement controls sit above the bottom edge in portrait and in a right-hand panel in landscape.
+The live preview fills the display with a centered crop. Saved photos and videos can include more of the scene than the preview. Choose **Photo** or **Video** beneath the shutter. Tap the white shutter for a photo or the red shutter to start video. A square stops recording. The camera switch sits left of the shutter and **Follow** sits on the right. Controls move to the side in landscape.
 
 Rotate to either landscape orientation before starting a video. Recording locks the orientation until you stop. Rotating the viewfinder cancels pending selfies and disarms Follow and Hold. Confirm the mount again once the phone is level.
 
@@ -26,7 +26,7 @@ Open **Settings** for the microphone, front framing, Osmo remote setup, axis dir
 
 ## Follow speed
 
-Adjust **Follow speed** in Settings or directly on the preview while tracking. Level 1 is slow, 2 matches the original timing, 3 is the new default, and 4–5 are for quicker subjects. Start at 3 and reduce it if the camera overshoots or oscillates. The app remembers the level for face and detail tracking. Manual arrows and Hold keep their own timing.
+Adjust **Follow speed** in Settings or directly on the preview while tracking. Level 1 is slow, 2 matches the original timing, 3 is the new default, and 4–5 are for quicker subjects. Start at 3 and reduce it if the camera overshoots or oscillates. The app remembers the level for face and detail tracking. Hold keeps its own timing.
 
 ## Pinch, tap and track
 
@@ -37,42 +37,42 @@ Pinch the preview to zoom within the selected camera’s supported range. The zo
 3. **Tap a distinct detail** such as a sign, window corner or object logo to keep it centered. An amber ring marks the target. Tracking compares a small patch across preview frames locally. Plain walls, repeated patterns, rapid motion, occlusion and scale changes can cause loss. Tap again to select a new target.
 4. **Double-tap the preview** or press **Stop** to release tracking and restore normal autofocus. Camera autofocus regions depend on hardware support.
 
-The **Follow me** button still provides automatic single-face following. Use a face tap when you want the tracker to stop upon losing the selected face.
+The **Follow** button still provides automatic single-face following. Use a face tap when you want the tracker to stop upon losing the selected face.
 
 ## Switch cameras
 
-Tap **Front ▾** or **Rear ▾** next to the connection status and select a camera. The front preview is mirrored. The rear preview is unmirrored. The menu lists cameras Android exposes individually. Some phones group several physical lenses under one rear camera.
+Tap the circular arrow beside the shutter to switch cameras. With more than two cameras, select one from the menu. The front preview is mirrored. The rear preview is unmirrored. The menu lists cameras Android exposes individually. Some phones group several physical lenses under one rear camera.
 
-Switching keeps Bluetooth connected and stops tracking. Confirm the mount again and check the face marker with the new camera, then tap **Follow me** again. Face detection support can vary between cameras.
+Switching keeps Bluetooth connected and stops tracking. Confirm the mount again and check the face marker with the new camera, then tap **Follow** again. Face detection support can vary between cameras.
 
 ## Photos and video
 
-- **Photo** saves a JPEG to **DCIM/Lyd Gimbal**. **Video** starts an MP4 there. Tap **Stop video** to finish. The app also ends recording when you leave it. Videos are silent unless you enable **Settings → Mic** before recording. Grant microphone access before connecting the gimbal, since a permission prompt can interrupt the connection.
-- Tap **Palm off** to enable **Palm on · 3s** on either camera. Show an open palm to start a three-second photo countdown. Lower your hand for about one second after each shot before raising it again. **Cancel** skips just that photo. **Turn off** disables detection. The app remembers your choice between launches and keeps the viewfinder awake while watching. Detection pauses during video, settings, Bluetooth selection and background use. The bundled [MediaPipe Gesture Recognizer](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer) processes the preview on the phone.
+- Photos and videos are saved in **DCIM/Lyd Gimbal**. The app also ends recording when you leave it. Videos are silent unless you enable **Settings → Mic** before recording. Grant microphone access before connecting the gimbal, since a permission prompt can interrupt the connection.
+- In Photo mode, tap **Palm off** to enable **Palm 3s** on either camera. Show an open palm to start a three-second photo countdown. Lower your hand for about one second after each shot before raising it again. Tap the square shutter during the countdown to cancel one shot. Tap **Palm 3s** to turn detection off. The app remembers your choice between launches and keeps the viewfinder awake while watching. Detection pauses in Video mode, settings, Bluetooth selection and background use. The bundled [MediaPipe Gesture Recognizer](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer) processes the preview on the phone.
 - **Wide / Close** switches front framing on cameras with zoom support. The closer view can be a digital crop of the same sensor.
 
 ## Osmo shutter and zoom
 
-These controls are experimental. After connecting, tap **Settings → Remote** and select **Record button · Learn**. Keep the gimbal still. Press and release only when prompted, twice, with a pause between. Repeat separately for **Zoom in** and **Zoom out**. Select video mode for start/stop or leave it unchecked for photos. Tap **Enable**. The rocker changes the camera zoom in steps. Tap **Settings → Remote → Off** to disable these mappings.
+These controls are experimental. After connecting, tap **Settings → Remote** and select **Record button · Learn**. Keep the gimbal still. Press and release only when prompted, twice, with a pause between. Repeat separately for **Zoom in** and **Zoom out**. Tap **Enable**. The physical shutter uses the same Photo or Video mode as the on-screen shutter. The rocker changes the camera zoom in steps. Tap **Settings → Remote → Off** to disable these mappings.
 
 Mappings last until disconnect. Test them before recording. Setup looks for repeatable Bluetooth or external key signals. Some firmware may send no usable signal, and unrelated telemetry can cause a false match. The on-screen controls work independently.
 
 ## Hold position on a stand
 
-Balance the clamp by hand. The app checks roll and steadiness, which cannot measure mechanical balance. After arming, test one horizontal and one vertical arrow while the handle stays stationary. Once steady, tap **Hold**. The app learns motor direction from those steps and corrects sustained pan or tilt drift over 1.2° in steps of at most 1°. The phone’s heading estimate can itself drift.
+Balance the clamp by hand. The app checks roll and steadiness, which cannot measure mechanical balance. After confirming the mount, open **Settings → Position hold** and run **Test pan** and **Test tilt** with the handle stationary. Wait for the phone to settle after each test. Tap **Hold position**. The app learns motor direction from those steps and corrects sustained pan or tilt drift over 1.2° in steps of at most 1°. The phone’s heading estimate can itself drift.
 
-Tap **Release** before moving the stand. Manual arrows and Follow release the hold. Re-enable it at your new position when needed. Large motion or ineffective corrections disengage it automatically.
+Tap **Release hold** before moving the stand. Starting Follow releases the hold. Re-enable it at your new position when needed. Large motion or ineffective corrections disengage it automatically.
 
 ## First session
 
 1. Secure and balance the phone. Place the gimbal on a stable stand with room to move, then power it on. Enable Bluetooth and disconnect other controllers.
 2. Open Lyd Gimbal, allow **Camera**, tap **Connect**, and allow **Nearby devices**. Select your Osmo.
-3. Hold the handle still on a stand with the mounted phone upright. Tap **Phone mounted · Zero pan** once enabled. Pan is relative to this position and can drift. Tilt and roll are relative to gravity. The Pixel cannot sense clamp engagement or weight distribution. Balance the phone mechanically before powering on. The Osmo stabilizes its own motors.
-4. **Test the arrows one tap at a time.** Stand to the right of center in the preview. Tap → and check that your face moves closer to the center of the screen. Repeat vertically with ↑ when your face is above center. If an axis moves away, open **Settings → Manual arrows** and reverse that axis and retest.
-5. Stand alone in view. Check that the mint ring follows your face, tap **Follow me**, and move slowly.
+3. Hold the handle still on a stand with the mounted phone upright. Tap **Confirm phone mounted** once enabled. Pan is relative to this position and can drift. Tilt and roll are relative to gravity. The Pixel cannot sense clamp engagement or weight distribution. Balance the phone mechanically before powering on. The Osmo stabilizes its own motors.
+4. Select **Photo** or **Video**. You can track before and during recording.
+5. Stand alone in view. Check that the mint ring follows your face, tap **Follow**, and move slowly.
 6. Tap **Stop** to end tracking. A movement already sent may finish. Leaving the app closes the camera and Bluetooth connection.
 
-The rotation sensor must stay within 1° for about a second to arm. The app disarms beyond 12° of roll or 45° of tilt, on sensor loss, or when switching cameras. Tap **Settings → Disarm** before removing the phone. Arrow measurements are optional diagnostics. Follow becomes available once the phone is armed and a single face is detected. After an arrow tap, wait 0.8 seconds for its measurement to finish.
+The rotation sensor must stay within 1° for about a second to arm. The app disarms beyond 12° of roll or 45° of tilt, on sensor loss, or when switching cameras. Tap **Settings → Disarm** before removing the phone. Follow becomes available once the phone is armed and a single face is detected.
 
 **Follow me can switch people.** Tracking pauses when the camera reports multiple faces or loses a confident detection. It resumes when a single face appears. The app does not identify people, so stop tracking before someone else enters the frame.
 
@@ -82,8 +82,8 @@ The rotation sensor must stay within 1° for about a second to arm. The app disa
 | --- | --- |
 | Osmo missing from the picker | The 20-second scan lists connectable devices with an Osmo, DJI or OM3 name. Check Bluetooth, Nearby devices permission and other active connections, then retry. |
 | Connected but no movement | Check the Osmo is awake and its joystick works. Try **Settings → Split writes**, confirm the mount again and retest. Report the measured movement and Osmo reply or “No reply yet”. A Bluetooth write alone does not confirm movement. |
-| Follow moves away from you | Tap **Stop**, open **Settings → Follow me**, and toggle the affected axis. The front camera defaults to reversed left/right. Follow uses the original rear direction and saves each camera’s settings separately. Manual arrows have independent controls. |
-| Follow me stays disabled | Connect the gimbal, grant Camera access, tap **Phone mounted · Zero pan** and check for one face in the preview. Cameras without face detection support allow manual control only. |
+| Follow moves away from you | Tap **Stop**, open **Settings → Follow me**, and toggle the affected axis. The front camera defaults to reversed left/right. Follow uses the original rear direction and saves each camera’s settings separately. |
+| Follow will not start | Connect the gimbal, grant Camera access, tap **Confirm phone mounted** and check for one face in the preview. Cameras without face detection support can still use detail tracking. |
 | Obtainium finds no releases | Check that prereleases are enabled and the source URL points to the repository root. |
 
 ## Privacy and limits

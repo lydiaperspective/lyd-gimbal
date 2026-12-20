@@ -45,7 +45,7 @@ class Mount(context: Context, private val halt: () -> Unit, private val adjust: 
         if (holding) return release()
         if (!armed || checking) return
         if (!controller.calibrated) {
-            result = "Tap one horizontal and one vertical arrow first"
+            result = "Run Test pan and Test tilt first"
             return
         }
         if (!canArm || abs(pose!!.roll) > 3) {
