@@ -45,9 +45,24 @@ fun step(sequence: Int, yaw: Int, pitch: Int): ByteArray {
         put(byteArrayOf(0x55,21,4))
         put(crc(0x77,0x8c).toByte())
         put(2).put(4).putShort(sequence.toShort())
-        put(byteArrayOf(0,4,0x14))
+        put(byteArrayOf(0x40,4,0x14))
         putShort(yaw.toShort()).putShort(0).putShort(pitch.toShort())
         put(4).put(2)
         putShort(crc(0x3692,0x8408).toShort())
     }.array()
+}
+
+// Match a complete, checksum-valid gimbal response to our movement sequence.
+fun responseCode(bytes: ByteArray, sequence: Int): Int? {
+    if (bytes.size < 14 || bytes[0].toInt() != 0x55 || bytes[2].toInt() != 4) return null
+    val length = bytes[1].toInt() and 255
+    if (length !in 14..bytes.size) return null
+    val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+    b.position(3)
+    if (b.crc(0x77,0x8c).toByte() != bytes[3]) return null
+    b.position(length-2)
+    if (b.crc(0x3692,0x8408).toShort() != b.getShort(length-2)) return null
+    if (bytes[4].toInt() != 4 || bytes[5].toInt() != 2 || b.getShort(6) != sequence.toShort()) return null
+    if (bytes[8] >= 0 || bytes[9].toInt() != 4 || bytes[10].toInt() != 0x14) return null
+    return bytes[11].toInt() and 255
 }

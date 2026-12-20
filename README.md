@@ -26,9 +26,12 @@ Switching keeps Bluetooth connected and stops tracking. Check both arrows and th
 
 1. Secure and balance the phone. Place the gimbal on a stable stand with room to move, then power it on. Enable Bluetooth and disconnect other controllers.
 2. Open Lyd Gimbal, allow **Camera**, tap **Connect**, and allow **Nearby devices**. Select your Osmo.
-3. **Test the arrows one tap at a time.** Stand to the right of center in the preview. Tap → and check that your face moves closer to the center of the screen. Repeat vertically with ↑ when your face is above center. If an axis moves away, toggle **Reverse pan** or **Reverse tilt** and retest.
-4. Once both axes respond correctly, stand alone in view. Check that the mint ring follows your face, tap **Follow me**, and move slowly.
-5. Tap **Stop** to end tracking. A movement already sent may finish. Leaving the app closes the camera and Bluetooth connection.
+3. Hold the handle still on a stand with the mounted phone upright. Tap **Phone mounted · Zero pan** once enabled. Pan is relative to this position and can drift. Tilt and roll are relative to gravity. The Pixel cannot sense clamp engagement or weight distribution. Balance the phone mechanically before powering on. The Osmo stabilizes its own motors.
+4. **Test the arrows one tap at a time.** Stand to the right of center in the preview. Tap → and check that your face moves closer to the center of the screen. Repeat vertically with ↑ when your face is above center. If an axis moves away, toggle **Reverse pan** or **Reverse tilt** and retest.
+5. Once both axes respond correctly, stand alone in view. Check that the mint ring follows your face, tap **Follow me**, and move slowly.
+6. Tap **Stop** to end tracking. A movement already sent may finish. Leaving the app closes the camera and Bluetooth connection.
+
+The rotation sensor must stay within 1° for about a second to arm. The app disarms beyond 12° of roll or 45° of tilt, on sensor loss, or when switching cameras. Tap **Disarm** before removing the phone. To enable Follow, test one horizontal and one vertical arrow on a stationary stand. Each tap must produce at least 0.6° of change after 0.8 seconds. External movement can affect this check.
 
 **Follow me can switch people.** Tracking pauses when the camera reports multiple faces or loses a confident detection. It resumes when a single face appears. The app does not identify people, so stop tracking before someone else enters the frame.
 
@@ -37,7 +40,7 @@ Switching keeps Bluetooth connected and stops tracking. Check both arrows and th
 | Symptom | What to check |
 | --- | --- |
 | Osmo missing from the picker | The 20-second scan lists connectable devices with an Osmo, DJI or OM3 name. Check Bluetooth, Nearby devices permission and other active connections, then retry. |
-| Connected but no movement | Leave Follow off. Connected means the app found a writable Bluetooth channel. Firmware compatibility and motor response are separate checks. |
+| Connected but no movement | Check the Osmo is awake and its joystick works. Try **Split writes**, confirm the mount again and retest. Report the measured movement and Osmo reply or “No reply yet”. A Bluetooth write alone does not confirm movement. |
 | Follow me stays disabled | Connect the gimbal, grant Camera access and check for one face in the preview. Cameras without face detection support allow manual control only. |
 | Obtainium finds no releases | Check that prereleases are enabled and the source URL points to the repository root. |
 
@@ -59,7 +62,7 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Unit te
 
 ### Bluetooth protocol
 
-The controller uses the experimental DUML `04/14` relative-angle command based on community findings for [Mobile 2](https://github.com/Guilhermecorrea77/osmo-mobile-remote) and [OM SE](https://github.com/lipangza/osmo-face-follow). It requires service `FFF0`, writable characteristic `FFF5` and an ATT MTU of at least 24. Each request is limited to two degrees per axis, at least 165 ms apart. Commands are dropped while a write is in progress.
+The controller uses the experimental DUML `04/14` relative-angle command based on community findings for [Mobile 2](https://github.com/Guilhermecorrea77/osmo-mobile-remote) and [OM SE](https://github.com/lipangza/osmo-face-follow). It requires service `FFF0`, writable characteristic `FFF5` and an ATT MTU of at least 24. Each request is limited to two degrees per axis, at least 165 ms apart. The app requests acknowledgements on FFF4 when available. Split writes sends the 21-byte command in two successive writes of 20 and 1 bytes. Commands are dropped while a write is in progress.
 
 ### Signed development releases
 

@@ -18,6 +18,11 @@ class Link(private val context: Context, private val stop: () -> Unit) : Bluetoo
     private var current by mutableStateOf<BluetoothGatt?>(null)
     private var output by mutableStateOf<BluetoothGattCharacteristic?>(null)
     private var channel = Channel<BluetoothGattCharacteristic>()
+    private var subscribing = false
+    private var subscribed = false
+    private var tail: ByteArray? = null
+    var feedback by mutableStateOf("")
+        private set
     private var busy = false
     private var sequence = 0
     val devices = mutableStateMapOf<BluetoothDevice, String>()
@@ -98,29 +103,75 @@ class Link(private val context: Context, private val stop: () -> Unit) : Bluetoo
     }
 
     private fun finishSetup() {
-        if (ready) return
-        output = channel.ready ?: return
-        ui.removeCallbacks(timeout)
-        status = "Connected · Check arrow directions"
+        if (ready || subscribing) return
+        val g = current ?: return
+        val tx = channel.ready ?: return
+        val rx = tx.service.getCharacteristic(uuid("fff4"))
+        val descriptor = rx?.getDescriptor(uuid("2902"))
+        if (rx != null && descriptor != null && g.setCharacteristicNotification(rx, true)) {
+            val value = if (rx.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0)
+                BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            else BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+            subscribing = g.writeDescriptor(descriptor, value) == 0
+            if (subscribing) return
+        }
+        connected(false)
     }
 
-    fun move(yaw: Int, pitch: Int) {
-        val channel = output ?: return
-        if (busy || (yaw == 0 && pitch == 0)) return
+    override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, code: Int) {
+        ui.post {
+            if (current === g && subscribing) connected(code == 0)
+        }
+    }
+
+    private fun connected(notifications: Boolean) {
+        subscribing = false
+        subscribed = notifications
+        output = channel.ready ?: return
+        ui.removeCallbacks(timeout)
+        status = if (notifications) "Connected · Replies enabled" else "Connected · No reply channel"
+    }
+
+    override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
+        ui.post {
+            if (current !== g || c.uuid != uuid("fff4")) return@post
+            val code = responseCode(value, sequence) ?: return@post
+            feedback = "Osmo reply 0x%02X".format(code)
+        }
+    }
+
+    fun move(yaw: Int, pitch: Int, split: Boolean): Boolean {
+        if (!ready || busy || (yaw == 0 && pitch == 0)) return false
+        val bytes = step(++sequence, yaw, pitch)
         busy = true
+        feedback = "Sending"
         ui.postDelayed(timeout, 2000)
-        val type = if (channel.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
+        tail = if (split) bytes.copyOfRange(20, bytes.size) else null
+        return write(if (split) bytes.copyOf(20) else bytes)
+    }
+
+    private fun write(bytes: ByteArray): Boolean {
+        val tx = output ?: return false
+        val type = if (tx.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
             BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        if (current?.writeCharacteristic(channel, step(++sequence, yaw, pitch), type) != 0)
-            close("Bluetooth write rejected")
+        if (current?.writeCharacteristic(tx, bytes, type) == 0) return true
+        close("Bluetooth write rejected")
+        return false
     }
 
     override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, code: Int) {
         ui.post {
             if (current !== g) return@post
+            if (code != 0) return@post close("Write failed ($code)")
+            val remaining = tail
+            tail = null
+            if (remaining != null) {
+                write(remaining)
+                return@post
+            }
             busy = false
             ui.removeCallbacks(timeout)
-            if (code != 0) close("Write failed ($code)")
+            if (feedback == "Sending") feedback = if (subscribed) "Sent · No reply yet" else "Sent"
         }
     }
 
@@ -128,6 +179,10 @@ class Link(private val context: Context, private val stop: () -> Unit) : Bluetoo
         stop()
         stopScan()
         channel = Channel()
+        subscribing = false
+        subscribed = false
+        tail = null
+        feedback = ""
         output = null
         busy = false
         current?.close()

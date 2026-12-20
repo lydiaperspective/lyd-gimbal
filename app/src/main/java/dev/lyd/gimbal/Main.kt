@@ -31,7 +31,9 @@ private val ink = Color(0xff101619)
 
 class Main : ComponentActivity() {
     private val ui = Handler(Looper.getMainLooper())
-    private val link = Link(this) { stop() }
+    private val mount by lazy { Mount(this) { stop() } }
+    private val link = Link(this) { mount.reset() }
+    private var split by mutableStateOf(false)
     private var camera: CameraPreview? = null
     private var lenses by mutableStateOf(emptyList<Lens>())
     private var selected by mutableStateOf<Lens?>(null)
@@ -94,6 +96,7 @@ class Main : ComponentActivity() {
                             DropdownMenuItem(text = { Text(lens.label + " camera") }, onClick = {
                                 expanded = false
                                 endPreview()
+                                mount.reset()
                                 selected = lens
                                 startPreview()
                             })
@@ -128,11 +131,31 @@ class Main : ComponentActivity() {
                 }
             }
             Text(tracking, color = mint)
+            if (link.ready) {
+                Text(mount.label, fontSize = 14.sp)
+                if (!mount.armed) {
+                    Text("Clamp phone upright, balance by hand and hold still", fontSize = 13.sp)
+                    Button(onClick = { mount.arm() }, enabled = mount.canArm) {
+                        Text("Phone mounted · Zero pan")
+                    }
+                } else {
+                    Text(listOf(mount.result, link.feedback).filter { it.isNotEmpty() }.joinToString(" · "),
+                        fontSize = 13.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(split, {
+                            split = it
+                            mount.reset()
+                        }, enabled = !mount.checking && !following)
+                        Text("Split writes", fontSize = 13.sp)
+                        TextButton(onClick = { mount.reset() }) { Text("Disarm") }
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("←" to (-20 to 0), "↑" to (0 to 20), "↓" to (0 to -20), "→" to (20 to 0))
                     .forEach { (arrow, axes) ->
                         FilledTonalButton(onClick = { stop(); move(axes.first, axes.second) },
-                            modifier = Modifier.weight(1f), enabled = link.ready,
+                            modifier = Modifier.weight(1f), enabled = link.ready && mount.armed && !mount.checking,
                             contentPadding = PaddingValues(8.dp)) { Text(arrow, fontSize = 24.sp) }
                     }
             }
@@ -144,11 +167,11 @@ class Main : ComponentActivity() {
                 Text("Reverse tilt", fontSize = 13.sp)
             }
             Button(onClick = {
-                if (following) stop() else if (point != null && link.ready) {
+                if (following) stop() else if (point != null && link.ready && mount.tested && !mount.checking) {
                     following = true
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
-            }, enabled = following || (link.ready && point != null),
+            }, enabled = following || (link.ready && point != null && mount.tested && !mount.checking),
                 colors = ButtonDefaults.buttonColors(containerColor = if (following) Color(0xffffac93) else mint),
                 modifier = Modifier.fillMaxWidth().height(56.dp)) {
                 Text(if (following) "Stop" else "Follow me", fontSize = 18.sp)
@@ -172,10 +195,13 @@ class Main : ComponentActivity() {
     }
 
     private fun move(x: Int, y: Int) {
+        if (!mount.armed || mount.checking) return
         val now = SystemClock.elapsedRealtime()
         if (now-lastStep < 165) return
         lastStep = now
-        link.move(panCommand(x, selected?.front ?: true, reversePan), if (reverseTilt) -y else y)
+        val sent = link.move(panCommand(x, selected?.front ?: true, reversePan),
+            if (reverseTilt) -y else y, split)
+        if (sent && !following) mount.check(x != 0)
     }
 
     fun found(x: Float, y: Float) {
@@ -214,11 +240,12 @@ class Main : ComponentActivity() {
         cameraError(if (checkSelfPermission(CAMERA) == 0) "Camera paused" else "Enable Camera in Settings for Follow")
     }
 
-    override fun onResume() { super.onResume(); resumed = true; startPreview() }
+    override fun onResume() { super.onResume(); resumed = true; mount.start(); startPreview() }
     override fun onPause() {
         resumed = false
         endPreview()
         link.close()
+        mount.close()
         super.onPause()
     }
 }
