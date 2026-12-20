@@ -5,3 +5,7 @@ local.properties
 *.apk
 *.jks
 *.idsig
+
+*.p12
+*.keystore
+*.b64

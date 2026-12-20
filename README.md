@@ -28,3 +28,28 @@ mkdir -p build/check
 javac -d build/check app/src/main/java/dev/lyd/gimbal/Motion.java tests/Check.java
 java -cp build/check dev.lyd.gimbal.Check
 ```
+
+## Development updates via Obtainium
+
+On your own computer with a JDK and authenticated GitHub CLI, run this once in Bash. Choose a strong unique password at the prompt. Keep an encrypted backup of the keystore and password. Replacing the key breaks Android updates. Base64 is only an encoding, so keep it private too.
+
+```bash
+(
+  set -eo pipefail
+  umask 077
+  repo=lydiaperspective/lyd-gimbal
+  key="$HOME/lyd-dev.p12"
+  if [[ ! -e "$key" ]]; then
+    keytool -genkeypair -storetype PKCS12 -keystore "$key" -alias lyd-dev \
+      -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Lyd Gimbal Dev"
+  fi
+  base64 < "$key" | tr -d '\r\n' | gh secret set DEV_KEYSTORE_BASE64 --repo "$repo"
+  gh secret set DEV_KEYSTORE_PASSWORD --repo "$repo"
+)
+```
+
+Enter the same password at the final prompt. For manual setup, use the keytool command above with the same key path. Paste the single-line output of `base64 < "$HOME/lyd-dev.p12" | tr -d '\r\n'` into [Actions repository secrets](https://github.com/lydiaperspective/lyd-gimbal/settings/secrets/actions) as `DEV_KEYSTORE_BASE64`. Add the password as `DEV_KEYSTORE_PASSWORD`. Never commit either value.
+
+Run [Dev APK](https://github.com/lydiaperspective/lyd-gimbal/actions/workflows/dev.yml) on main. Pushes to main affecting app code, tests, settings or the workflow also trigger builds. Missing secrets skip publication. Each new run increments the Android version code and creates a matching GitHub prerelease when signed. Use a fresh run for a new version.
+
+In Obtainium choose **Add app**, enter `https://github.com/lydiaperspective/lyd-gimbal`, enable **Include prereleases** and add the app. If prompted, select Lyd-Gimbal-dev.apk. Uninstall the original test APK once before installing the first signed build because its signature differs. Subsequent builds use the same app ID and signing key.

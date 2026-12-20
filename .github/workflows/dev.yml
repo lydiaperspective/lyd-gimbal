@@ -1,0 +1,70 @@
+name: Dev APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'settings.gradle'
+      - 'tests/**'
+      - '.github/workflows/dev.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dev-apk
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Check motion logic and build unsigned APK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          mkdir -p build/check
+          javac -d build/check app/src/main/java/dev/lyd/gimbal/Motion.java tests/Check.java
+          java -cp build/check dev.lyd.gimbal.Check
+          code=$((GITHUB_RUN_NUMBER + 1))
+          version="0.1.$code-dev"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          gradle --no-daemon :app:assembleRelease -PdevCode="$code" -PdevName="$version"
+      - name: Sign and verify
+        id: sign
+        env:
+          KEY_B64: ${{ secrets.DEV_KEYSTORE_BASE64 }}
+          KEY_PASS: ${{ secrets.DEV_KEYSTORE_PASSWORD }}
+        run: |
+          if [[ -z "$KEY_B64" || -z "$KEY_PASS" ]]; then
+            echo "::warning::Add both dev signing secrets and run Dev APK again to publish."
+            exit 0
+          fi
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/dev.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEY_B64" | base64 --decode > "$key"
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$signer" sign --ks "$key" --ks-key-alias lyd-dev --ks-pass env:KEY_PASS \
+            --key-pass env:KEY_PASS --out Lyd-Gimbal-dev.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          "$signer" verify --print-certs Lyd-Gimbal-dev.apk
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Publish GitHub prerelease
+        if: steps.sign.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" Lyd-Gimbal-dev.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Lyd Gimbal $VERSION" --notes "Experimental build from $GITHUB_SHA. Check arrow directions before following."
