@@ -41,7 +41,7 @@ The rotation sensor must stay within 1° for about a second to arm. The app disa
 | --- | --- |
 | Osmo missing from the picker | The 20-second scan lists connectable devices with an Osmo, DJI or OM3 name. Check Bluetooth, Nearby devices permission and other active connections, then retry. |
 | Connected but no movement | Check the Osmo is awake and its joystick works. Try **Split writes**, confirm the mount again and retest. Report the measured movement and Osmo reply or “No reply yet”. A Bluetooth write alone does not confirm movement. |
-| Follow moves away from you | Tap **Stop**, open **Direction settings → Follow me**, and toggle the affected axis. Follow defaults to reversed left/right and saves each camera’s settings separately. Manual arrows have independent controls. |
+| Follow moves away from you | Tap **Stop**, open **Direction settings → Follow me**, and toggle the affected axis. The front camera defaults to reversed left/right. Follow uses the original rear direction and saves each camera’s settings separately. Manual arrows have independent controls. |
 | Follow me stays disabled | Connect the gimbal, grant Camera access, tap **Phone mounted · Zero pan** and check for one face in the preview. Cameras without face detection support allow manual control only. |
 | Obtainium finds no releases | Check that prereleases are enabled and the source URL points to the repository root. |
 

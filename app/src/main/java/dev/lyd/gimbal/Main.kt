@@ -263,7 +263,7 @@ class Main : ComponentActivity() {
             ?: return cameraError("No camera available")
         selected = lens
         lost("Opening camera…")
-        flipX = prefs.getBoolean("x-${lens.id}", true)
+        flipX = prefs.getBoolean("x-${lens.id}", lens.front)
         flipY = prefs.getBoolean("y-${lens.id}", false)
         camera = CameraPreview(this, view, lens).also { it.start() }
     }
