@@ -1,6 +1,6 @@
 # Lyd Gimbal
 
-Control a DJI Osmo Mobile 3 over Bluetooth and keep one face in frame using your phone’s front or rear camera. Lyd Gimbal runs offline on Android 13 or newer and is designed for a Pixel 10 mounted in portrait.
+Control a DJI Osmo Mobile 3 over Bluetooth and keep one face in frame using your phone’s front or rear camera. Lyd Gimbal runs offline on Android 13 or newer and is designed for a Pixel 10 mounted in portrait or landscape.
 
 [Download a signed APK](https://github.com/lydiaperspective/lyd-gimbal/releases) · [Build history](https://github.com/lydiaperspective/lyd-gimbal/actions/workflows/dev.yml)
 
@@ -18,7 +18,9 @@ For manual installation, download the APK from [Releases](https://github.com/lyd
 
 ## Full-screen viewfinder
 
-The live preview fills the display with a centered crop. Saved photos and videos can include more of the scene than the preview. The top overlay contains the Bluetooth connection, camera picker and **Settings**. Capture, Hold, Follow and manual movement controls sit above the bottom edge.
+The live preview fills the display with a centered crop. Saved photos and videos can include more of the scene than the preview. The top overlay contains the Bluetooth connection, camera picker and **Settings**. Capture, Hold, Follow and manual movement controls sit above the bottom edge in portrait and in a right-hand panel in landscape.
+
+Rotate to either landscape orientation before starting a video. Recording locks the orientation until you stop. Rotating the viewfinder cancels pending selfies and disarms Follow and Hold. Confirm the mount again once the phone is level.
 
 Open **Settings** for the microphone, front framing, Osmo remote setup, axis directions, sensor readings, Bluetooth diagnostics, split writes and disarming.
 

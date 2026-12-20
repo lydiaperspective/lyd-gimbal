@@ -30,7 +30,12 @@ class CameraPreview(private val screen: Main, view: SurfaceView, private val len
     private val holder = view.holder
     private var camera: CameraDevice? = null
     private var closed = false
-    private var rotation = 0
+    private var sensorOrientation = 0
+    private val rotation get() = cameraRotation(sensorOrientation, screen.displayDegrees, lens.front)
+    val rotationDegrees get() = rotation
+    fun updateAspect() {
+        screen.aspect = if (rotation % 180 == 0) ratio else 1/ratio
+    }
     private var mode = 0
     private var ratio = 1f
     private lateinit var sensor: android.graphics.Rect
@@ -40,10 +45,9 @@ class CameraPreview(private val screen: Main, view: SurfaceView, private val len
         val manager = screen.getSystemService(CameraManager::class.java)
         val id = lens.id
         val info = manager.getCameraCharacteristics(id)
-        rotation = info[CameraCharacteristics.SENSOR_ORIENTATION]!!
+        sensorOrientation = info[CameraCharacteristics.SENSOR_ORIENTATION]!!
         sensor = info[CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE]!!
         mode = info[CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES]?.maxOrNull() ?: 0
-        rotationDegrees = rotation
         val range = info[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]
         limits = range
         zoom = if (lens.front && range != null) {
@@ -75,7 +79,7 @@ class CameraPreview(private val screen: Main, view: SurfaceView, private val len
         val size = sizes.minBy { abs(it.width-1280) + abs(it.width.toDouble()/it.height-4.0/3)*3000 }
         holder.setFixedSize(size.width, size.height)
         ratio = size.width.toFloat()/size.height
-        screen.aspect = if (rotation % 180 == 0) ratio else 1/ratio
+        updateAspect()
         manager.openCamera(id, this, null)
     }
 
@@ -110,8 +114,6 @@ class CameraPreview(private val screen: Main, view: SurfaceView, private val len
     private var clip: Capture? = null
     private var generation = 0
     private lateinit var videoSize: android.util.Size
-    var rotationDegrees = 0
-        private set
     private var zoom = 1f
     private var limits: android.util.Range<Float>? = null
     private var repeating: CaptureRequest.Builder? = null
@@ -152,7 +154,7 @@ class CameraPreview(private val screen: Main, view: SurfaceView, private val len
             val recorder = next.prepare(screen,videoSize,rotation,audio) {
                 if (!closed && clip === next) stopRecording()
             }
-            screen.video = true
+            screen.recording(true)
             bind(recorder.surface)
         } catch (e: Exception) {
             stopRecording()
@@ -164,7 +166,7 @@ class CameraPreview(private val screen: Main, view: SurfaceView, private val len
         clip = null
         generation++
         runCatching { session?.stopRepeating() }
-        screen.video = false
+        screen.recording(false)
         screen.notice(if (old?.finish() == true) "Video saved" else "Video could not be saved")
         if (!closed) bind(null)
     }

@@ -63,6 +63,33 @@ class Main : ComponentActivity() {
 
     var captureReady by mutableStateOf(false)
     var video by mutableStateOf(false)
+        private set
+    var displayDegrees by mutableIntStateOf(0)
+        private set
+    private val displays by lazy { getSystemService(android.hardware.display.DisplayManager::class.java) }
+    private val rotationListener = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+        override fun onDisplayChanged(id: Int) { updateRotation() }
+    }
+
+    private fun updateRotation() {
+        val degrees = (display?.rotation ?: 0) * 90
+        if (degrees == displayDegrees) return
+        displayDegrees = degrees
+        cancelPalm()
+        mount.reset()
+        mount.displayDegrees = degrees
+        lost("Waiting for camera")
+        camera?.updateAspect()
+    }
+
+    fun recording(active: Boolean) {
+        if (active == video) return
+        video = active
+        requestedOrientation = if (active) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED
+            else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
+    }
     var canCrop by mutableStateOf(false)
     private var closeUp by mutableStateOf(false)
     private var palm: Palm? = null
@@ -274,6 +301,82 @@ class Main : ComponentActivity() {
     }
 
     @Composable
+    private fun Toolbar(openSettings: () -> Unit) {
+        Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .38f), RoundedCornerShape(28.dp)),
+            horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = {
+                when {
+                    link.active -> link.close()
+                    canConnect() -> link.search()
+                    else -> bluetoothAccess.launch(arrayOf(BLUETOOTH_SCAN, BLUETOOTH_CONNECT))
+                }
+            }) { Text(if (link.active) "Disconnect" else "Connect") }
+            var expanded by remember { mutableStateOf(false) }
+            Box {
+                TextButton(enabled = !video, onClick = {
+                    if (lenses.isEmpty()) cameraAccess.launch(CAMERA)
+                    else expanded = true
+                }) { Text((selected?.label ?: "Camera") + " ▾") }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    lenses.forEach { lens ->
+                        DropdownMenuItem(text = { Text(lens.label + " camera") }, onClick = {
+                            expanded = false
+                            endPreview()
+                            mount.reset()
+                            selected = lens
+                            startPreview()
+                        })
+                    }
+                }
+            }
+
+            TextButton(onClick = { openSettings() }) { Text("Settings") }
+        }
+        if (!link.ready && link.status != "Disconnected") {
+            Text(link.status, Modifier.background(shade, RoundedCornerShape(12.dp)).padding(6.dp))
+        }
+    }
+
+    @Composable
+    private fun Movement() {
+        Text("$tracking  $zoomLabel", Modifier.background(Color.Black.copy(alpha = .55f),
+            RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 5.dp), color = mint, fontSize = 13.sp)
+        if (link.ready && !mount.armed) {
+            Text("Clamp and balance · ${mount.balance}", fontSize = 13.sp)
+            FilledTonalButton(colors = overlayButtons(), onClick = { mount.arm() }, enabled = mount.canArm) {
+                Text("Phone mounted · Zero pan")
+            }
+        } else if (link.ready) {
+            if (!following && mount.result.isNotEmpty()) Text(mount.result, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("←" to (-20 to 0), "↑" to (0 to 20), "↓" to (0 to -20), "→" to (20 to 0))
+                    .forEach { (arrow, axes) ->
+                        FilledTonalButton(colors = overlayButtons(), onClick = { stop(); move(axes.first, axes.second) },
+                            modifier = Modifier.weight(1f), enabled = link.ready && mount.armed && !mount.checking,
+                            contentPadding = PaddingValues(8.dp)) { Text(arrow, fontSize = 24.sp) }
+                    }
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(colors = overlayButtons(), onClick = { mount.toggleHold() },
+                    enabled = !following && !mount.checking, modifier = Modifier.weight(1f)) {
+                    Text(if (mount.holding) "Release" else "Hold")
+                }
+                Button(onClick = {
+                    if (following) stop() else if (followReady) {
+                        mount.release()
+                        following = true
+                    }
+                }, enabled = following || followReady,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = (if (following) Color(0xffffac93) else mint).copy(alpha = .88f)),
+                    modifier = Modifier.weight(1.5f)) {
+                    Text(if (following) "Stop" else "Follow me")
+                }
+            }
+        }
+    }
+
+    @Composable
     private fun Controls() {
         var settings by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -315,78 +418,28 @@ class Main : ComponentActivity() {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                 0f to shade, .22f to Color.Transparent, .61f to Color.Transparent, 1f to shade
             )))
-            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 14.dp, vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .38f), RoundedCornerShape(28.dp)),
-                    horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = {
-                        when {
-                            link.active -> link.close()
-                            canConnect() -> link.search()
-                            else -> bluetoothAccess.launch(arrayOf(BLUETOOTH_SCAN, BLUETOOTH_CONNECT))
-                        }
-                    }) { Text(if (link.active) "Disconnect" else "Connect") }
-                    var expanded by remember { mutableStateOf(false) }
-                    Box {
-                        TextButton(enabled = !video, onClick = {
-                            if (lenses.isEmpty()) cameraAccess.launch(CAMERA)
-                            else expanded = true
-                        }) { Text((selected?.label ?: "Camera") + " ▾") }
-                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            lenses.forEach { lens ->
-                                DropdownMenuItem(text = { Text(lens.label + " camera") }, onClick = {
-                                    expanded = false
-                                    endPreview()
-                                    mount.reset()
-                                    selected = lens
-                                    startPreview()
-                                })
-                            }
-                        }
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(10.dp)) {
+                if (maxWidth > maxHeight) {
+                    val panel = minOf(316.dp, maxWidth * .46f)
+                    Column(Modifier.align(Alignment.TopStart).width(panel),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Toolbar { settings = true }
                     }
-
-                    TextButton(onClick = { settings = true }) { Text("Settings") }
-                }
-                if (!link.ready && link.status != "Disconnected") {
-                    Text(link.status, Modifier.background(shade, RoundedCornerShape(12.dp)).padding(6.dp))
-                }
-                Spacer(Modifier.weight(1f))
-                Text("$tracking  $zoomLabel", Modifier.background(Color.Black.copy(alpha = .55f),
-                    RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 5.dp), color = mint, fontSize = 13.sp)
-                if (link.ready && !mount.armed) {
-                    Text("Clamp and balance · ${mount.balance}", fontSize = 13.sp)
-                    FilledTonalButton(colors = overlayButtons(), onClick = { mount.arm() }, enabled = mount.canArm) {
-                        Text("Phone mounted · Zero pan")
+                    Column(Modifier.align(Alignment.CenterEnd).width(panel)
+                        .background(Color.Black.copy(alpha = .38f), RoundedCornerShape(22.dp))
+                        .verticalScroll(rememberScrollState()).padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Movement()
+                        Shutter()
                     }
-                } else if (link.ready) {
-                    if (!following && mount.result.isNotEmpty()) Text(mount.result, fontSize = 13.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("←" to (-20 to 0), "↑" to (0 to 20), "↓" to (0 to -20), "→" to (20 to 0))
-                            .forEach { (arrow, axes) ->
-                                FilledTonalButton(colors = overlayButtons(), onClick = { stop(); move(axes.first, axes.second) },
-                                    modifier = Modifier.weight(1f), enabled = link.ready && mount.armed && !mount.checking,
-                                    contentPadding = PaddingValues(8.dp)) { Text(arrow, fontSize = 24.sp) }
-                            }
-                    }
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(colors = overlayButtons(), onClick = { mount.toggleHold() },
-                            enabled = !following && !mount.checking, modifier = Modifier.weight(1f)) {
-                            Text(if (mount.holding) "Release" else "Hold")
-                        }
-                        Button(onClick = {
-                            if (following) stop() else if (followReady) {
-                                mount.release()
-                                following = true
-                            }
-                        }, enabled = following || followReady,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = (if (following) Color(0xffffac93) else mint).copy(alpha = .88f)),
-                            modifier = Modifier.weight(1.5f)) {
-                            Text(if (following) "Stop" else "Follow me")
-                        }
+                } else {
+                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Toolbar { settings = true }
+                        Spacer(Modifier.weight(1f))
+                        Movement()
+                        Shutter()
                     }
                 }
-                Shutter()
             }
         }
         if (settings) Settings { settings = false }
@@ -470,8 +523,16 @@ class Main : ComponentActivity() {
         cameraError(if (checkSelfPermission(CAMERA) == 0) "Camera paused" else "Enable Camera in Settings for Follow")
     }
 
-    override fun onResume() { super.onResume(); resumed = true; mount.start(); startPreview() }
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        displays.registerDisplayListener(rotationListener, ui)
+        updateRotation()
+        mount.start()
+        startPreview()
+    }
     override fun onPause() {
+        displays.unregisterDisplayListener(rotationListener)
         resumed = false
         endPreview()
         link.close()

@@ -12,6 +12,7 @@ class Mount(context: Context, private val halt: () -> Unit, private val adjust: 
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val ui = Handler(Looper.getMainLooper())
     private val matrix = FloatArray(9)
+    var displayDegrees = 0
     private var anchor: Attitude? = null
     private var zero: Attitude? = null
     private var since = 0L
@@ -113,7 +114,7 @@ class Mount(context: Context, private val halt: () -> Unit, private val adjust: 
         if (now - last < 50) return
         last = now
         SensorManager.getRotationMatrixFromVector(matrix, event.values)
-        val next = Attitude.fromMatrix(matrix)
+        val next = Attitude.fromMatrix(matrix, displayDegrees)
         if (armed && !next.upright) reset()
         pose = next
         if (holding) {

@@ -86,3 +86,6 @@ fun frameValid(bytes: ByteArray): Boolean {
     b.position(bytes.size-2)
     return b.crc(0x3692,0x8408).toShort() == b.getShort(bytes.size-2)
 }
+
+fun cameraRotation(sensor: Int, display: Int, front: Boolean) =
+    (sensor + (if (front) display else -display) + 360) % 360
