@@ -1,29 +1,68 @@
 # Lyd Gimbal
 
-Experimental offline Android controller for a Pixel 10 mounted in portrait on a DJI Osmo Mobile 3. The app uses the front camera as a viewfinder. It does not capture video or photos.
+Control a DJI Osmo Mobile 3 over Bluetooth and keep one face in frame using your phone’s front camera. Lyd Gimbal runs offline on Android 13 or newer and is designed for a Pixel 10 mounted in portrait.
 
-## First run
+[Download v0.1.4-dev](https://github.com/lydiaperspective/lyd-gimbal/releases/download/v0.1.4-dev/Lyd-Gimbal-dev.apk) · [All releases](https://github.com/lydiaperspective/lyd-gimbal/releases) · [Build history](https://github.com/lydiaperspective/lyd-gimbal/actions/workflows/dev.yml)
 
-1. Balance and secure the phone, put the gimbal on a stable stand with room to move, power it on and disconnect other controllers. Enable Bluetooth.
-2. Open Lyd Gimbal. Allow Camera, tap **Connect**, allow Nearby devices and select your Osmo. The picker lists connectable devices advertising an Osmo, DJI or OM3 name for 20 seconds.
-3. Check the arrows one tap at a time. Each requests a small relative movement. Use **Reverse pan** or **Reverse tilt** if needed. For the mirrored front camera, check that the right arrow points the camera toward a face on the right of the preview, bringing it closer to center. Check both axes before following. If the gimbal ignores the arrows, leave Follow off.
-4. Stand alone in view. Check that the mint ring follows your face, then tap **Follow me**. Move slowly at first. If it moves away, tap **Stop** and check axis reversal. Stop ends new commands. A step already sent may finish. Leaving the app closes the camera and connection.
+> **Experimental hardware support.** The signed APK passed automated motion tests and signature verification. Motor response on the Osmo Mobile 3 still needs a physical test. Check both axes before enabling **Follow me**.
 
-Follow uses Android Camera2 face metadata. It pauses when there is no single confident detection and resumes on the next single face, which could be someone else. There is no identity matching. Stop before someone else enters. The camera driver decides whether to use dedicated hardware. If the front camera exposes no face detection, only manual controls work.
+## Install and update
 
-## Compatibility
+For automatic update checks, use [Obtainium](https://github.com/ImranR98/Obtainium).
 
-No hardware test yet. Connected means Android found a writable FFF5 characteristic under service FFF0 and negotiated an ATT MTU of at least 24. It does not confirm motor response. Some firmware may require additional initialization or a different protocol. There is no DJI account, activation or firmware support.
+1. Open **Add App** and paste `https://github.com/lydiaperspective/lyd-gimbal`.
+2. Enable **Include prereleases**. All development builds are GitHub prereleases.
+3. Add the app and install `Lyd-Gimbal-dev.apk`.
 
-The experimental DUML 04/14 relative angle format is based on community findings for [Mobile 2](https://github.com/Guilhermecorrea77/osmo-mobile-remote) and [OM SE](https://github.com/lipangza/osmo-face-follow). Each request is capped at two degrees per axis and sent at most every 165 ms. Busy writes are dropped. No velocity stream is used.
+For manual installation, download the APK from [Releases](https://github.com/lydiaperspective/lyd-gimbal/releases). If you installed the original debug APK, uninstall it once before installing the signed build. Android requires matching signatures for updates.
 
-## Privacy and build
+## First session
 
-No internet or location permission, DJI SDK, analytics, saved frames or background service. Bluetooth commands go directly to the selected device.
+1. Secure and balance the phone. Place the gimbal on a stable stand with room to move, then power it on. Enable Bluetooth and disconnect other controllers.
+2. Open Lyd Gimbal, allow **Camera**, tap **Connect**, and allow **Nearby devices**. Select your Osmo.
+3. **Test the arrows one tap at a time.** Stand to the right of center in the mirrored preview. Tap → and check that your face moves closer to the center of the screen. Repeat vertically with ↑ when your face is above center. If an axis moves away, toggle **Reverse pan** or **Reverse tilt** and retest.
+4. Once both axes respond correctly, stand alone in view. Check that the mint ring follows your face, tap **Follow me**, and move slowly.
+5. Tap **Stop** to end tracking. A movement already sent may finish. Leaving the app closes the camera and Bluetooth connection.
 
-Open in Android Studio with SDK 35, JDK 17 and Gradle 8.9. The app uses Kotlin and Jetpack Compose Material 3 on Android 13+. Run `gradle :app:testDebugUnitTest :app:assembleDebug` for tests and a local APK.
+**Follow me can switch people.** Tracking pauses when the camera reports multiple faces or loses a confident detection. It resumes when a single face appears. The app does not identify people, so stop tracking before someone else enters the frame.
 
-## Development updates via Obtainium
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Osmo missing from the picker | The 20-second scan lists connectable devices with an Osmo, DJI or OM3 name. Check Bluetooth, Nearby devices permission and other active connections, then retry. |
+| Connected but no movement | Leave Follow off. Connected means the app found a writable Bluetooth channel. Firmware compatibility and motor response are separate checks. |
+| Follow me stays disabled | Connect the gimbal, grant Camera access and check for one face in the preview. Cameras without face detection support allow manual control only. |
+| Obtainium finds no releases | Check that prereleases are enabled and the source URL points to the repository root. |
+
+## Privacy and limits
+
+- **Camera** provides a live preview and Android Camera2 face coordinates. The app saves no frames and does not take photos or record video. The camera driver controls hardware acceleration.
+- **Nearby devices** lets the app scan for and connect to the selected gimbal over Bluetooth Low Energy.
+- The app requests no internet or location permission. It uses no DJI SDK, account, analytics or background service. Activation and firmware updates are outside its scope.
+
+## Development
+
+The app uses Kotlin and Jetpack Compose Material 3. With JDK 17, Android SDK 35 and Gradle 8.9 installed, run the following from the repository root.
+
+```sh
+gradle :app:testDebugUnitTest :app:assembleDebug
+```
+
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Unit tests cover motion limits, portrait coordinates and command bytes.
+
+### Bluetooth protocol
+
+The controller uses the experimental DUML `04/14` relative-angle command based on community findings for [Mobile 2](https://github.com/Guilhermecorrea77/osmo-mobile-remote) and [OM SE](https://github.com/lipangza/osmo-face-follow). It requires service `FFF0`, writable characteristic `FFF5` and an ATT MTU of at least 24. Each request is limited to two degrees per axis, at least 165 ms apart. Commands are dropped while a write is in progress.
+
+### Signed development releases
+
+The [Dev APK workflow](.github/workflows/dev.yml) runs on relevant pushes to `main` or by manual dispatch on `main`. It tests, builds, signs and verifies the APK before publishing a GitHub prerelease. Each fresh run increments the Android version code. README-only changes skip the build.
+
+<details>
+<summary>Configure signing for a new repository</summary>
+
+Use the existing signing key for updates. Only generate a new key for a new distribution. Enter your own repository name when prompted.
 
 On your own computer with a JDK and authenticated GitHub CLI, run this once in Bash. Choose a strong unique password at the prompt. Keep an encrypted backup of the keystore and password. Replacing the key breaks Android updates. Base64 is only an encoding, so keep it private too.
 
@@ -31,7 +70,8 @@ On your own computer with a JDK and authenticated GitHub CLI, run this once in B
 (
   set -eo pipefail
   umask 077
-  repo=lydiaperspective/lyd-gimbal
+  read -rp "Target GitHub repository (owner/name) " repo
+  [[ "$repo" == */* ]] || exit 1
   key="$HOME/lyd-dev.p12"
   if [[ ! -e "$key" ]]; then
     keytool -genkeypair -storetype PKCS12 -keystore "$key" -alias lyd-dev \
@@ -42,8 +82,13 @@ On your own computer with a JDK and authenticated GitHub CLI, run this once in B
 )
 ```
 
-Enter the same password at the final prompt. For manual setup, use the keytool command above with the same key path. Paste the single-line output of `base64 < "$HOME/lyd-dev.p12" | tr -d '\r\n'` into [Actions repository secrets](https://github.com/lydiaperspective/lyd-gimbal/settings/secrets/actions) as `DEV_KEYSTORE_BASE64`. Add the password as `DEV_KEYSTORE_PASSWORD`. Never commit either value.
+Enter the same password at the final prompt. The workflow expects the private key under alias `lyd-dev`. Verify it locally with `keytool -list -v -keystore "$HOME/lyd-dev.p12" -alias lyd-dev` and look for `PrivateKeyEntry`.
 
-Run [Dev APK](https://github.com/lydiaperspective/lyd-gimbal/actions/workflows/dev.yml) on main. Pushes to main affecting app code, tests, settings or the workflow also trigger builds. Missing secrets skip publication. Each new run increments the Android version code and creates a matching GitHub prerelease when signed. Use a fresh run for a new version.
+| Actions secret | Required value |
+| --- | --- |
+| `DEV_KEYSTORE_BASE64` | Base64 of the complete keystore file. An exported X.509 certificate alone cannot sign an APK. |
+| `DEV_KEYSTORE_PASSWORD` | The shared keystore and private key password. |
 
-In Obtainium choose **Add app**, enter `https://github.com/lydiaperspective/lyd-gimbal`, enable **Include prereleases** and add the app. If prompted, select Lyd-Gimbal-dev.apk. Uninstall the original test APK once before installing the first signed build because its signature differs. Subsequent builds use the same app ID and signing key.
+If either secret is missing, the workflow builds the unsigned APK and skips publication. After configuring both secrets, select **Actions → Dev APK → Run workflow** on `main`.
+
+</details>
