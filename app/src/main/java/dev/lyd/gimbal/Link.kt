@@ -141,9 +141,9 @@ class Link(private val context: Context, private val remote: RemoteControls, pri
         }
     }
 
-    fun move(yaw: Int, pitch: Int, split: Boolean): Boolean {
+    fun move(yaw: Int, pitch: Int, split: Boolean, travel: Int = 2): Boolean {
         if (!ready || busy || (yaw == 0 && pitch == 0)) return false
-        val bytes = step(++sequence, yaw, pitch)
+        val bytes = step(++sequence, yaw, pitch, travel)
         busy = true
         feedback = "Sending"
         ui.postDelayed(timeout, 2000)

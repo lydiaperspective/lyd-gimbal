@@ -24,6 +24,10 @@ Rotate to either landscape orientation before starting a video. Recording locks 
 
 Open **Settings** for the microphone, front framing, Osmo remote setup, axis directions, sensor readings, Bluetooth diagnostics, split writes and disarming.
 
+## Follow speed
+
+Adjust **Follow speed** in Settings or directly on the preview while tracking. Level 1 is slow, 2 matches the original timing, 3 is the new default, and 4–5 are for quicker subjects. Start at 3 and reduce it if the camera overshoots or oscillates. The app remembers the level for face and detail tracking. Manual arrows and Hold keep their own timing.
+
 ## Pinch, tap and track
 
 Pinch the preview to zoom within the selected camera’s supported range. The zoom value appears beside the tracking status. Zoom before picking a detail, since changing scale releases a detail selection.
@@ -100,7 +104,7 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Unit te
 
 ### Bluetooth protocol
 
-The controller uses the experimental DUML `04/14` relative-angle command based on community findings for [Mobile 2](https://github.com/Guilhermecorrea77/osmo-mobile-remote) and [OM SE](https://github.com/lipangza/osmo-face-follow). It requires service `FFF0`, writable characteristic `FFF5` and an ATT MTU of at least 24. Each request is limited to two degrees per axis, at least 165 ms apart. The app requests acknowledgements on FFF4 when available. Split writes sends the 21-byte command in two successive writes of 20 and 1 bytes. Commands are dropped while a write is in progress.
+The controller uses the experimental DUML `04/14` relative-angle command based on community findings for [Mobile 2](https://github.com/Guilhermecorrea77/osmo-mobile-remote) and [OM SE](https://github.com/lipangza/osmo-face-follow). It requires service `FFF0`, writable characteristic `FFF5` and an ATT MTU of at least 24. Each request is limited to two degrees per axis. Tracking requests are spaced at least 75–240 ms apart depending on the speed level. Actual speed depends on the camera frame rate, Bluetooth and gimbal firmware. The app requests acknowledgements on FFF4 when available. Split writes sends the 21-byte command in two successive writes of 20 and 1 bytes. Commands are dropped while a write is in progress.
 
 ### Signed development releases
 

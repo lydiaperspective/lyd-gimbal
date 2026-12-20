@@ -1,6 +1,9 @@
 package dev.lyd.gimbal
 
 import android.Manifest.permission.*
+import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import android.os.*
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -58,6 +61,7 @@ class Main : ComponentActivity() {
     private var following by mutableStateOf(false)
     private val followReady get() = canFollow(link.ready, mount.armed, point != null, mount.checking)
     private val prefs by lazy { getSharedPreferences("follow", MODE_PRIVATE) }
+    private var speed by mutableStateOf(FollowSpeed.BRISK)
     private var flipX by mutableStateOf(false)
     private var flipY by mutableStateOf(false)
     private var reversePan by mutableStateOf(false)
@@ -237,6 +241,8 @@ class Main : ComponentActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        speed = FollowSpeed.entries.getOrNull(prefs.getInt("followSpeed", FollowSpeed.BRISK.ordinal))
+            ?: FollowSpeed.BRISK
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = mint, onPrimary = ink, background = ink)) {
@@ -289,6 +295,7 @@ class Main : ComponentActivity() {
                         if (mount.armed) TextButton(onClick = { mount.reset() }) { Text("Disarm") }
                     }
                     HorizontalDivider()
+                    SpeedControl()
                     Text("Follow me · ${selected?.label ?: "Camera"}", Modifier.padding(top = 12.dp), color = mint)
                     AxisOptions(flipX, flipY, {
                         stop()
@@ -343,6 +350,28 @@ class Main : ComponentActivity() {
     }
 
     @Composable
+    private fun SpeedControl() {
+        Row(Modifier.fillMaxWidth().background(shade, RoundedCornerShape(20.dp))
+            .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Follow speed  ${speed.ordinal + 1}/5", fontSize = 13.sp)
+            Slider(
+                value = speed.ordinal.toFloat() + 1f,
+                onValueChange = {
+                    val next = FollowSpeed.entries[it.roundToInt() - 1]
+                    if (next != speed) {
+                        speed = next
+                        prefs.edit().putInt("followSpeed", next.ordinal).apply()
+                    }
+                },
+                valueRange = 1f..5f,
+                steps = 3,
+                modifier = Modifier.weight(1f).padding(start = 10.dp)
+                    .semantics { contentDescription = "Follow speed" }
+            )
+        }
+    }
+
+    @Composable
     private fun Movement() {
         Text("$tracking  $zoomLabel", Modifier.background(Color.Black.copy(alpha = .55f),
             RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 5.dp), color = mint, fontSize = 13.sp)
@@ -352,6 +381,7 @@ class Main : ComponentActivity() {
                 Text("Phone mounted · Zero pan")
             }
         } else if (link.ready) {
+            if (following) SpeedControl()
             if (!following && mount.result.isNotEmpty()) Text(mount.result, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("←" to (-20 to 0), "↑" to (0 to 20), "↓" to (0 to -20), "→" to (20 to 0))
@@ -548,7 +578,7 @@ class Main : ComponentActivity() {
             else -> "Tracking detail"
         }
         camera?.let { it.focus(sensorPoint(x,y,it.rotationDegrees,selected?.front == true)) }
-        if (following) move(correction(x-.5f),correction(.5f-y))
+        if (following) followPoint(x,y)
     }
 
     private fun releaseTarget(message: String) {
@@ -575,16 +605,22 @@ class Main : ComponentActivity() {
         following = false
     }
 
+    private fun followPoint(x: Float, y: Float) {
+        move(correction(x-.5f, speed), correction(.5f-y, speed))
+    }
+
     private fun move(x: Int, y: Int) {
         if (!mount.armed || mount.checking) return
+        if (x == 0 && y == 0) return
         val now = SystemClock.elapsedRealtime()
-        if (now-lastStep < 165) return
-        lastStep = now
+        val timing = if (following) speed else FollowSpeed.ORIGINAL
+        if (now-lastStep < timing.intervalMs) return
         val front = selected?.front ?: true
         val (yaw, pitch) = if (following) directions(x, y, front, flipX, flipY)
             else directions(x, y, front, reversePan, reverseTilt)
-        val sent = link.move(yaw, pitch, split)
-        if (sent && !following) mount.check(yaw, pitch)
+        if (!link.move(yaw, pitch, split, timing.travel)) return
+        lastStep = now
+        if (!following) mount.check(yaw, pitch)
     }
 
     fun found(x: Float, y: Float) {
@@ -593,7 +629,7 @@ class Main : ComponentActivity() {
         ui.removeCallbacks(stale)
         ui.postDelayed(stale,400)
         tracking = if (following) "Following · On device" else "Face detected · On device"
-        if (following) move(correction(x-.5f),correction(.5f-y))
+        if (following) followPoint(x,y)
     }
 
     fun lost(reason: String) {

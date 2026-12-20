@@ -20,10 +20,19 @@ fun previewPoint(x: Float, y: Float, rotation: Int, front: Boolean): Pair<Float,
 fun panCommand(x: Int, front: Boolean, reversed: Boolean) =
     if (front == reversed) -x else x
 
-fun correction(offset: Float): Int {
+// Keep each command bounded. DUML encodes the requested travel time in 100 ms units.
+enum class FollowSpeed(val intervalMs: Long, val travel: Int, val gain: Int, val limit: Int) {
+    SLOW(240, 3, 38, 14),
+    ORIGINAL(165, 2, 55, 18),
+    BRISK(130, 1, 65, 18),
+    FAST(95, 1, 80, 20),
+    MAX(75, 1, 100, 20)
+}
+
+fun correction(offset: Float, speed: FollowSpeed = FollowSpeed.ORIGINAL): Int {
     val error = abs(offset) - .065f
     if (error <= 0) return 0
-    val amount = minOf(18, 2 + (error * 55).roundToInt())
+    val amount = minOf(speed.limit, 2 + (error * speed.gain).roundToInt())
     return if (offset < 0) -amount else amount
 }
 
@@ -39,7 +48,8 @@ private fun ByteBuffer.crc(seed: Int, polynomial: Int): Int {
 }
 
 // DUML 04/14 relative yaw, ignored roll and pitch in tenths of a degree.
-fun step(sequence: Int, yaw: Int, pitch: Int): ByteArray {
+fun step(sequence: Int, yaw: Int, pitch: Int, travel: Int = 2): ByteArray {
+    require(travel in 1..3)
     require(yaw in -20..20 && pitch in -20..20)
     return ByteBuffer.allocate(21).order(ByteOrder.LITTLE_ENDIAN).apply {
         put(byteArrayOf(0x55,21,4))
@@ -47,7 +57,7 @@ fun step(sequence: Int, yaw: Int, pitch: Int): ByteArray {
         put(2).put(4).putShort(sequence.toShort())
         put(byteArrayOf(0x40,4,0x14))
         putShort(yaw.toShort()).putShort(0).putShort(pitch.toShort())
-        put(4).put(2)
+        put(4).put(travel.toByte())
         putShort(crc(0x3692,0x8408).toShort())
     }.array()
 }
