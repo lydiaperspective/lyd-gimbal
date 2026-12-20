@@ -26,7 +26,7 @@ fun availableLenses(manager: CameraManager): List<Lens> {
     }
 }
 
-class CameraPreview(private val screen: Main, view: SurfaceView, private val lens: Lens) : CameraDevice.StateCallback() {
+class CameraPreview(private val screen: Main, view: SurfaceView, private val lens: Lens, private val closeUp: Boolean) : CameraDevice.StateCallback() {
     private val holder = view.holder
     private var camera: CameraDevice? = null
     private var closed = false
@@ -43,6 +43,32 @@ class CameraPreview(private val screen: Main, view: SurfaceView, private val len
         rotation = info[CameraCharacteristics.SENSOR_ORIENTATION]!!
         sensor = info[CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE]!!
         mode = info[CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES]?.maxOrNull() ?: 0
+        rotationDegrees = rotation
+        val range = info[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]
+        zoom = if (lens.front && range != null) {
+            if (closeUp) range.clamp(if (range.lower < 1f) 1f else 1.4f) else range.lower
+        } else 1f
+        screen.canCrop = lens.front && range != null && range.upper > range.lower
+        val streams = info[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]!!
+        videoSize = streams.getOutputSizes(android.media.MediaRecorder::class.java)
+            .minBy { abs(it.width-1280)+abs(it.height-720) }
+        val jpeg = android.graphics.ImageFormat.JPEG
+        val photo = streams.getOutputSizes(jpeg).minBy {
+            abs(it.width-4000)+abs(it.height-3000)
+        }
+        reader = android.media.ImageReader.newInstance(photo.width,photo.height,jpeg,2).apply {
+            setOnImageAvailableListener({ source ->
+                if (!closed) source.acquireLatestImage()?.use { image ->
+                    val buffer = image.planes[0].buffer
+                    val bytes = ByteArray(buffer.remaining())
+                    buffer.get(bytes)
+                    Thread {
+                        val saved = runCatching { Capture(screen,false).save(bytes) }.getOrDefault(false)
+                        screen.runOnUiThread { screen.notice(if (saved) "Photo saved" else "Photo failed") }
+                    }.start()
+                }
+            }, null)
+        }
         val sizes = info[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]!!
             .getOutputSizes(SurfaceHolder::class.java)
         val size = sizes.minBy { abs(it.width-1280) + abs(it.width.toDouble()/it.height-4.0/3)*3000 }
@@ -63,7 +89,11 @@ class CameraPreview(private val screen: Main, view: SurfaceView, private val len
 
     fun close() {
         closed = true
+        if (clip != null) stopRecording()
+        screen.captureReady = false
+        screen.cancelPalm()
         camera?.close()
+        reader?.close()
     }
 
     private fun fail(message: String) {
@@ -74,27 +104,102 @@ class CameraPreview(private val screen: Main, view: SurfaceView, private val len
     override fun onDisconnected(d: CameraDevice) { d.close(); fail("Camera disconnected") }
     override fun onError(d: CameraDevice, error: Int) { d.close(); fail("Camera error $error") }
 
+    private var reader: android.media.ImageReader? = null
+    private var session: CameraCaptureSession? = null
+    private var clip: Capture? = null
+    private var generation = 0
+    private lateinit var videoSize: android.util.Size
+    var rotationDegrees = 0
+        private set
+    private var zoom = 1f
+
+    private fun CaptureRequest.Builder.configure() {
+        set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, mode)
+        set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom)
+    }
+
+    fun shoot() = guarded {
+        val d = camera ?: return@guarded
+        val request = d.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
+            addTarget(reader!!.surface)
+            configure()
+            set(CaptureRequest.JPEG_ORIENTATION, rotation)
+        }
+        session?.capture(request.build(), object : CameraCaptureSession.CaptureCallback() {
+            override fun onCaptureFailed(s: CameraCaptureSession, r: CaptureRequest, failure: CaptureFailure) {
+                if (!closed) screen.notice("Photo failed")
+            }
+        }, null)
+    }
+
+    fun record(audio: Boolean) {
+        if (clip != null) return
+        try {
+            val next = Capture(screen,true)
+            clip = next
+            val recorder = next.prepare(screen,videoSize,rotation,audio) {
+                if (!closed && clip === next) stopRecording()
+            }
+            screen.video = true
+            bind(recorder.surface)
+        } catch (e: Exception) {
+            stopRecording()
+        }
+    }
+
+    fun stopRecording() {
+        val old = clip
+        clip = null
+        generation++
+        runCatching { session?.stopRepeating() }
+        screen.video = false
+        screen.notice(if (old?.finish() == true) "Video saved" else "Video could not be saved")
+        if (!closed) bind(null)
+    }
+
     override fun onOpened(d: CameraDevice) {
         if (closed) return d.close()
         camera = d
-        guarded {
-            d.createCaptureSession(listOf(holder.surface), object : CameraCaptureSession.StateCallback() {
-                override fun onConfigureFailed(s: CameraCaptureSession) = fail("Preview unavailable")
-                override fun onConfigured(s: CameraCaptureSession) = guarded {
-                    val request = d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-                        addTarget(holder.surface)
-                        set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, mode)
-                    }
-                    s.setRepeatingRequest(request.build(), frames, null)
-                    if (mode == 0) screen.cameraError("No camera face detection")
+        bind(null)
+    }
+
+    private fun bind(movie: android.view.Surface?) = guarded {
+        val d = camera ?: return@guarded
+        val version = ++generation
+        screen.captureReady = false
+        session = null
+        val target = movie ?: reader!!.surface
+        d.createCaptureSession(listOf(holder.surface,target), object : CameraCaptureSession.StateCallback() {
+            override fun onConfigureFailed(s: CameraCaptureSession) {
+                if (closed || version != generation) return
+                if (movie != null) stopRecording() else fail("Preview unavailable")
+            }
+
+            override fun onConfigured(s: CameraCaptureSession) = guarded {
+                if (version != generation) return@guarded
+                session = s
+                val template = if (movie == null) CameraDevice.TEMPLATE_PREVIEW else CameraDevice.TEMPLATE_RECORD
+                val request = d.createCaptureRequest(template).apply {
+                    addTarget(holder.surface)
+                    if (movie != null) addTarget(movie)
+                    configure()
                 }
-            }, null)
-        }
+                s.setRepeatingRequest(request.build(), frames, null)
+                if (movie != null) {
+                    try { clip!!.start() } catch (e: RuntimeException) {
+                        stopRecording()
+                        return@guarded
+                    }
+                }
+                screen.captureReady = true
+                if (mode == 0) screen.cameraError("No camera face detection")
+            }
+        }, null)
     }
 
     private val frames = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
-            if (closed || mode == 0) return
+            if (closed || mode == 0 || session !== this@CameraPreview.session) return
             val faces = result[CaptureResult.STATISTICS_FACES].orEmpty()
             val face = faces.singleOrNull()?.takeIf { it.score >= 50 }?.bounds
                 ?: return screen.lost(if (faces.size > 1) "Multiple faces" else "Looking for one face")

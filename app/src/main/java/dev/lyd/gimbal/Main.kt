@@ -4,7 +4,6 @@ import android.Manifest.permission.*
 import android.os.*
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts.*
@@ -31,7 +30,11 @@ private val ink = Color(0xff101619)
 
 class Main : ComponentActivity() {
     private val ui = Handler(Looper.getMainLooper())
-    private val mount by lazy { Mount(this) { stop() } }
+    private val mount: Mount by lazy {
+        Mount(this, { stop() }) { yaw, pitch ->
+            !following && link.ready && link.move(yaw, pitch, split)
+        }
+    }
     private val link = Link(this) { mount.reset() }
     private var split by mutableStateOf(false)
     private var camera: CameraPreview? = null
@@ -51,6 +54,85 @@ class Main : ComponentActivity() {
     private var reverseTilt by mutableStateOf(false)
     var aspect by mutableFloatStateOf(.75f)
     private val stale = Runnable { lost("Waiting for camera") }
+
+    var captureReady by mutableStateOf(false)
+    var video by mutableStateOf(false)
+    var canCrop by mutableStateOf(false)
+    private var closeUp by mutableStateOf(false)
+    private var palm: Palm? = null
+    private var timer by mutableStateOf("")
+    private var sound by mutableStateOf(false)
+    private val mic = registerForActivityResult(RequestPermission()) {
+        sound = it
+        if (!it) notice("Recording without sound")
+    }
+
+    fun notice(message: String) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    fun cancelPalm() {
+        palm?.close()
+        palm = null
+        timer = ""
+        ui.removeCallbacks(countdown)
+        ui.removeCallbacks(expirePalm)
+    }
+
+    private val expirePalm = Runnable { cancelPalm() }
+    private val countdown = object : Runnable {
+        override fun run() {
+            val remaining = timer.toIntOrNull() ?: return
+            if (remaining > 1) {
+                timer = (remaining-1).toString()
+                ui.postDelayed(this,1000)
+            } else {
+                cancelPalm()
+                if (captureReady && !video) camera?.shoot()
+            }
+        }
+    }
+
+    private fun waitForPalm() {
+        val view = preview ?: return
+        val current = camera ?: return
+        timer = "Show open palm"
+        ui.postDelayed(expirePalm,30000)
+        palm = Palm(view, current.rotationDegrees) { ok ->
+            cancelPalm()
+            if (ok && current === camera && captureReady && !video) {
+                timer = "3"
+                ui.postDelayed(countdown,1000)
+            } else notice("Palm detection unavailable")
+        }.also { it.start() }
+    }
+
+    @Composable
+    private fun Shutter() {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly) {
+            if (timer.isNotEmpty()) {
+                Text(timer, color = mint, fontSize = 20.sp)
+                TextButton(onClick = { cancelPalm() }) { Text("Cancel") }
+            } else if (video) {
+                Text(if (sound) "● REC · Mic on" else "● REC · Silent", color = Color(0xffffac93))
+                Button(onClick = { camera?.stopRecording() }) { Text("Stop video") }
+            } else {
+                FilledTonalButton(onClick = { camera?.shoot() }, enabled = captureReady,
+                    contentPadding = PaddingValues(10.dp)) { Text("Photo") }
+                TextButton(onClick = { waitForPalm() }, enabled = captureReady && selected?.front == true) {
+                    Text("Palm 3s")
+                }
+                FilledTonalButton(onClick = { camera?.record(sound) }, enabled = captureReady,
+                    contentPadding = PaddingValues(10.dp)) { Text("Video") }
+                TextButton(onClick = {
+                    if (sound) sound = false
+                    else if (checkSelfPermission(RECORD_AUDIO) == 0) sound = true
+                    else mic.launch(RECORD_AUDIO)
+                }) { Text(if (sound) "Mic on" else "Mic off") }
+            }
+        }
+    }
 
     private val cameraAccess = registerForActivityResult(RequestPermission()) {
         if (it) startPreview() else cameraError("Enable Camera in Settings for Follow")
@@ -74,9 +156,9 @@ class Main : ComponentActivity() {
 
     @Composable
     private fun Controls() {
-        Column(Modifier.safeDrawingPadding().padding(18.dp),
+        Column(Modifier.safeDrawingPadding().padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("LYD  /  GIMBAL", Modifier.weight(1f), letterSpacing = 2.sp)
                 OutlinedButton(onClick = {
@@ -89,9 +171,16 @@ class Main : ComponentActivity() {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(link.status, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                if (canCrop && selected?.front == true) {
+                    TextButton(enabled = !video && captureReady, onClick = {
+                        closeUp = !closeUp
+                        endPreview()
+                        startPreview()
+                    }) { Text(if (closeUp) "Close" else "Wide") }
+                }
                 var expanded by remember { mutableStateOf(false) }
                 Box {
-                    TextButton(onClick = {
+                    TextButton(enabled = !video, onClick = {
                         if (lenses.isEmpty()) cameraAccess.launch(CAMERA)
                         else expanded = true
                     }) { Text((selected?.label ?: "Camera") + " ▾") }
@@ -134,11 +223,18 @@ class Main : ComponentActivity() {
                     }
                 }
             }
+            val rootView = androidx.compose.ui.platform.LocalView.current
+            val keepAwake = mount.holding || following || video || timer.isNotEmpty()
+            DisposableEffect(rootView, keepAwake) {
+                rootView.keepScreenOn = keepAwake
+                onDispose { rootView.keepScreenOn = false }
+            }
+            Shutter()
             Text(tracking, color = mint)
             if (link.ready) {
                 Text(mount.label, fontSize = 14.sp)
                 if (!mount.armed) {
-                    Text("Clamp phone upright, balance by hand and hold still", fontSize = 13.sp)
+                    Text("Clamp and balance phone · ${mount.balance}", fontSize = 13.sp)
                     Button(onClick = { mount.arm() }, enabled = mount.canArm) {
                         Text("Phone mounted · Zero pan")
                     }
@@ -151,6 +247,9 @@ class Main : ComponentActivity() {
                             mount.reset()
                         }, enabled = !mount.checking && !following)
                         Text("Split writes", fontSize = 13.sp)
+                        TextButton(onClick = { mount.toggleHold() }, enabled = !following && !mount.checking) {
+                            Text(if (mount.holding) "Release" else "Hold")
+                        }
                         TextButton(onClick = { mount.reset() }) { Text("Disarm") }
                     }
                 }
@@ -186,8 +285,8 @@ class Main : ComponentActivity() {
             )
             Button(onClick = {
                 if (following) stop() else if (followReady) {
+                    mount.release()
                     following = true
-                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
             }, enabled = following || followReady,
                 colors = ButtonDefaults.buttonColors(containerColor = if (following) Color(0xffffac93) else mint),
@@ -220,8 +319,8 @@ class Main : ComponentActivity() {
     }
 
     private fun stop() {
+        mount.release()
         following = false
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     private fun move(x: Int, y: Int) {
@@ -233,7 +332,7 @@ class Main : ComponentActivity() {
         val (yaw, pitch) = if (following) directions(x, y, front, flipX, flipY)
             else directions(x, y, front, reversePan, reverseTilt)
         val sent = link.move(yaw, pitch, split)
-        if (sent && !following) mount.check(x != 0)
+        if (sent && !following) mount.check(yaw, pitch)
     }
 
     fun found(x: Float, y: Float) {
@@ -265,10 +364,11 @@ class Main : ComponentActivity() {
         lost("Opening camera…")
         flipX = prefs.getBoolean("x-${lens.id}", lens.front)
         flipY = prefs.getBoolean("y-${lens.id}", false)
-        camera = CameraPreview(this, view, lens).also { it.start() }
+        camera = CameraPreview(this, view, lens, closeUp).also { it.start() }
     }
 
     private fun endPreview() {
+        cancelPalm()
         camera?.close()
         camera = null
         cameraError(if (checkSelfPermission(CAMERA) == 0) "Camera paused" else "Enable Camera in Settings for Follow")

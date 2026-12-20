@@ -8,7 +8,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.*
 import kotlin.math.abs
 
-class Mount(context: Context, private val halt: () -> Unit) : SensorEventListener {
+class Mount(context: Context, private val halt: () -> Unit, private val adjust: (Int, Int) -> Boolean) : SensorEventListener {
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val ui = Handler(Looper.getMainLooper())
     private val matrix = FloatArray(9)
@@ -25,6 +25,37 @@ class Mount(context: Context, private val halt: () -> Unit) : SensorEventListene
         private set
     var result by mutableStateOf("")
         private set
+    private var controller = Hold()
+    var holding by mutableStateOf(false)
+        private set
+    val balance get() = when {
+        pose == null -> "Waiting for sensor"
+        !canArm -> "Keep upright and still"
+        abs(pose!!.roll) > 3 -> "Check clamp · tilted sideways"
+        else -> "Level and steady"
+    }
+
+    fun release() {
+        if (holding) result = "Hold off"
+        holding = false
+    }
+
+    fun toggleHold() {
+        if (holding) return release()
+        if (!armed || checking) return
+        if (!controller.calibrated) {
+            result = "Tap one horizontal and one vertical arrow first"
+            return
+        }
+        if (!canArm || abs(pose!!.roll) > 3) {
+            result = "Level phone and hold still"
+            return
+        }
+        controller.start(pose ?: return)
+        holding = true
+        result = "Holding position"
+    }
+
     val canArm get() = steady && pose?.upright == true
     val label get() = pose?.let {
         val pan = zero?.let { base -> it.change(base).pan } ?: 0.0
@@ -44,6 +75,8 @@ class Mount(context: Context, private val halt: () -> Unit) : SensorEventListene
     }
 
     fun reset() {
+        release()
+        controller = Hold()
         halt()
         ui.removeCallbacksAndMessages(null)
         zero = null
@@ -61,14 +94,15 @@ class Mount(context: Context, private val halt: () -> Unit) : SensorEventListene
         result = "Mount confirmed"
     }
 
-    fun check(horizontal: Boolean) {
+    fun check(yaw: Int, pitch: Int) {
         val start = pose ?: return
         checking = true
         result = "Measuring movement…"
         ui.postDelayed({
             checking = false
             val delta = pose?.change(start) ?: return@postDelayed
-            val amount = if (horizontal) delta.pan else delta.tilt
+            controller.learn(yaw, pitch, delta)
+            val amount = if (yaw != 0) delta.pan else delta.tilt
             val moved = abs(amount) >= .6
             result = if (moved) "Measured %.1f°".format(amount) else "No movement detected"
         }, 800)
@@ -82,6 +116,13 @@ class Mount(context: Context, private val halt: () -> Unit) : SensorEventListene
         val next = Attitude.fromMatrix(matrix)
         if (armed && !next.upright) reset()
         pose = next
+        if (holding) {
+            val step = controller.update(next, now)
+            if (step == null || (step != (0 to 0) && !adjust(step.first, step.second))) {
+                release()
+                result = "Hold stopped · check mount"
+            }
+        }
         if (!next.upright || anchor?.let { next.steadyFrom(it) } != true) {
             anchor = next
             since = now
