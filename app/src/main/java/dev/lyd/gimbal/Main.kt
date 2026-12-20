@@ -13,6 +13,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,7 +63,7 @@ class Main : ComponentActivity() {
     private var reversePan by mutableStateOf(false)
     private var reverseTilt by mutableStateOf(false)
     var aspect by mutableFloatStateOf(.75f)
-    private val stale = Runnable { lost("Waiting for camera") }
+    private val stale = Runnable { candidates = emptyList(); lost("Waiting for camera") }
 
     var captureReady by mutableStateOf(false)
     var video by mutableStateOf(false)
@@ -77,6 +80,7 @@ class Main : ComponentActivity() {
     private fun updateRotation() {
         val degrees = (display?.rotation ?: 0) * 90
         if (degrees == displayDegrees) return
+        candidates = emptyList()
         displayDegrees = degrees
         cancelPalm()
         mount.reset()
@@ -359,19 +363,19 @@ class Main : ComponentActivity() {
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(colors = overlayButtons(), onClick = { mount.toggleHold() },
-                    enabled = !following && !mount.checking, modifier = Modifier.weight(1f)) {
+                    enabled = !following && !targeting && !mount.checking, modifier = Modifier.weight(1f)) {
                     Text(if (mount.holding) "Release" else "Hold")
                 }
                 Button(onClick = {
-                    if (following) stop() else if (followReady) {
+                    if (following || targeting) stop() else if (followReady) {
                         mount.release()
                         following = true
                     }
-                }, enabled = following || followReady,
+                }, enabled = following || targeting || followReady,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = (if (following) Color(0xffffac93) else mint).copy(alpha = .88f)),
                     modifier = Modifier.weight(1.5f)) {
-                    Text(if (following) "Stop" else "Follow me")
+                    Text(if (following || targeting) "Stop" else "Follow me")
                 }
             }
         }
@@ -400,17 +404,33 @@ class Main : ComponentActivity() {
                             })
                         }
                     }, modifier = Modifier.fillMaxSize())
-                    Canvas(Modifier.matchParentSize()) {
+                    Canvas(Modifier.matchParentSize()
+                        .pointerInput(displayDegrees, selected?.id) {
+                            detectTransformGestures { _, _, scale, _ ->
+                                if (captureReady && scale.isFinite() && scale > 0f && scale != 1f)
+                                    camera?.zoomBy(scale)
+                            }
+                        }
+                        .pointerInput(displayDegrees, selected?.id) {
+                            detectTapGestures(
+                                onDoubleTap = { stop() },
+                                onTap = { select(it.x / size.width, it.y / size.height) }
+                            )
+                        }) {
+                        if (!targeting && candidates.size > 1) candidates.forEach {
+                            drawCircle(Color.White.copy(alpha = .8f), 20.dp.toPx(),
+                                Offset(it.x*size.width,it.y*size.height), style = Stroke(1.dp.toPx()))
+                        }
                         drawCircle(Color.White.copy(alpha = .55f), 4.dp.toPx(), style = Stroke(1.dp.toPx()))
                         point?.let {
-                            drawCircle(mint, 24.dp.toPx(), Offset(it.x*size.width,it.y*size.height),
+                            drawCircle(if (targeting) Color(0xffffce69) else mint, 24.dp.toPx(), Offset(it.x*size.width,it.y*size.height),
                                 style = Stroke(2.dp.toPx()))
                         }
                     }
                 }
             }
             val rootView = androidx.compose.ui.platform.LocalView.current
-            val keepAwake = mount.holding || following || video || timer.isNotEmpty()
+            val keepAwake = mount.holding || targeting || following || video || timer.isNotEmpty()
             DisposableEffect(rootView, keepAwake) {
                 rootView.keepScreenOn = keepAwake
                 onDispose { rootView.keepScreenOn = false }
@@ -467,7 +487,90 @@ class Main : ComponentActivity() {
         }
     }
 
+    private var candidates by mutableStateOf(emptyList<Subject>())
+    private var selectedFace: Subject? = null
+    private var stream: PatchStream? = null
+    private var targeting by mutableStateOf(false)
+    private val timeout = Runnable { if (targeting) releaseTarget("Target lost") }
+
+    private fun select(x: Float, y: Float) {
+        if (!captureReady || mount.checking) return
+        val view = preview ?: return
+        val current = camera ?: return
+        val front = selected?.front ?: return
+        val face = candidates.filter { it.contains(x,y) }.minByOrNull { it.distance(x,y) }
+        stop()
+        ui.removeCallbacks(stale)
+        targeting = true
+        following = link.ready && mount.armed
+        selectedFace = face
+        val angle = current.rotationDegrees
+        val raw = sensorPoint(face?.x ?: x, face?.y ?: y,angle,front)
+        point = Offset(x,y)
+        tracking = "Selecting target…"
+        ui.postDelayed(timeout,650)
+        if (face != null) {
+            aim(face.x,face.y)
+        } else {
+            current.focus(raw)
+            stream = PatchStream(view,raw.first,raw.second,current.bufferRatio) { match ->
+                if (match == null) releaseTarget("Target lost · Tap a distinct detail")
+                else if (targeting) {
+                    val (px,py) = previewPoint(match.first,match.second,angle,front)
+                    aim(px,py)
+                }
+            }.also { it.start() }
+        }
+    }
+
+    fun faces(visible: List<Subject>) {
+        if (candidates != visible) candidates = visible
+        if (targeting) {
+            val prior = selectedFace ?: return
+            val match = prior.match(visible) ?: return releaseTarget("Face lost · Tap again")
+            selectedFace = match
+            aim(match.x,match.y)
+            return
+        }
+        val face = visible.singleOrNull()
+        if (face != null) found(face.x,face.y)
+        else lost(if (visible.size > 1) "Tap a face" else "Tap a subject")
+    }
+
+    private fun aim(x: Float, y: Float) {
+        if (x !in 0f..1f || y !in 0f..1f) return releaseTarget("Target left frame")
+        ui.removeCallbacks(timeout)
+        ui.postDelayed(timeout,450)
+        point = Offset(x,y)
+        tracking = when {
+            !following -> "Focus only · Double tap to release"
+            selectedFace != null -> "Tracking selected face"
+            else -> "Tracking detail"
+        }
+        camera?.let { it.focus(sensorPoint(x,y,it.rotationDegrees,selected?.front == true)) }
+        if (following) move(correction(x-.5f),correction(.5f-y))
+    }
+
+    private fun releaseTarget(message: String) {
+        if (!targeting) return
+        targeting = false
+        following = false
+        stream?.close()
+        stream = null
+        selectedFace = null
+        ui.removeCallbacks(timeout)
+        camera?.focus(null)
+        point = null
+        tracking = message
+    }
+
+    fun zoomChanged() {
+        // A scale change invalidates a fixed-size template. Face IDs can survive zoom.
+        if (stream != null) releaseTarget("Zoom changed · Tap again")
+    }
+
     private fun stop() {
+        releaseTarget("Target released")
         mount.release()
         following = false
     }
@@ -518,6 +621,7 @@ class Main : ComponentActivity() {
 
     private fun endPreview() {
         cancelPalm()
+        candidates = emptyList()
         camera?.close()
         camera = null
         cameraError(if (checkSelfPermission(CAMERA) == 0) "Camera paused" else "Enable Camera in Settings for Follow")

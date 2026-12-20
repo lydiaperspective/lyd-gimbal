@@ -24,6 +24,17 @@ Rotate to either landscape orientation before starting a video. Recording locks 
 
 Open **Settings** for the microphone, front framing, Osmo remote setup, axis directions, sensor readings, Bluetooth diagnostics, split writes and disarming.
 
+## Pinch, tap and track
+
+Pinch the preview to zoom within the selected camera’s supported range. The zoom value appears beside the tracking status. Zoom before picking a detail, since changing scale releases a detail selection.
+
+1. Connect the Osmo and confirm the mount for motor tracking. Without an armed gimbal, tapping only selects a focus area on supported cameras.
+2. **Tap a face** to follow that person, even when several faces are visible. Tap another face to change subjects. Android face IDs are temporary. When unavailable, the app uses a nearby face of similar size and stops on ambiguous matches. This is not identity recognition.
+3. **Tap a distinct detail** such as a sign, window corner or object logo to keep it centered. An amber ring marks the target. Tracking compares a small patch across preview frames locally. Plain walls, repeated patterns, rapid motion, occlusion and scale changes can cause loss. Tap again to select a new target.
+4. **Double-tap the preview** or press **Stop** to release tracking and restore normal autofocus. Camera autofocus regions depend on hardware support.
+
+The **Follow me** button still provides automatic single-face following. Use a face tap when you want the tracker to stop upon losing the selected face.
+
 ## Switch cameras
 
 Tap **Front ▾** or **Rear ▾** next to the connection status and select a camera. The front preview is mirrored. The rear preview is unmirrored. The menu lists cameras Android exposes individually. Some phones group several physical lenses under one rear camera.
