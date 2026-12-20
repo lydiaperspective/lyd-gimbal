@@ -69,3 +69,6 @@ fun responseCode(bytes: ByteArray, sequence: Int): Int? {
 
 fun canFollow(connected: Boolean, armed: Boolean, face: Boolean, measuring: Boolean) =
     connected && armed && face && !measuring
+
+fun directions(x: Int, y: Int, front: Boolean, flipX: Boolean, flipY: Boolean) =
+    panCommand(x, front, flipX) to (if (flipY) -y else y)

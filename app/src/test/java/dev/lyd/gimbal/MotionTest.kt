@@ -36,6 +36,11 @@ class MotionTest {
 }
 
 class FollowTest {
+    @Test fun independentAxes() {
+        assertEquals(-10 to 6, directions(10,6,true,true,false))
+        assertEquals(10 to 6, directions(10,6,true,false,false))
+        assertEquals(10 to -6, directions(10,6,false,true,true))
+    }
     @Test fun readyWithoutArrowHistory() {
         assertTrue(canFollow(connected = true, armed = true, face = true, measuring = false))
         assertFalse(canFollow(false, true, true, false))

@@ -27,7 +27,7 @@ Switching keeps Bluetooth connected and stops tracking. Confirm the mount again 
 1. Secure and balance the phone. Place the gimbal on a stable stand with room to move, then power it on. Enable Bluetooth and disconnect other controllers.
 2. Open Lyd Gimbal, allow **Camera**, tap **Connect**, and allow **Nearby devices**. Select your Osmo.
 3. Hold the handle still on a stand with the mounted phone upright. Tap **Phone mounted · Zero pan** once enabled. Pan is relative to this position and can drift. Tilt and roll are relative to gravity. The Pixel cannot sense clamp engagement or weight distribution. Balance the phone mechanically before powering on. The Osmo stabilizes its own motors.
-4. **Test the arrows one tap at a time.** Stand to the right of center in the preview. Tap → and check that your face moves closer to the center of the screen. Repeat vertically with ↑ when your face is above center. If an axis moves away, toggle **Reverse pan** or **Reverse tilt** and retest.
+4. **Test the arrows one tap at a time.** Stand to the right of center in the preview. Tap → and check that your face moves closer to the center of the screen. Repeat vertically with ↑ when your face is above center. If an axis moves away, open **Direction settings → Manual arrows** and reverse that axis and retest.
 5. Stand alone in view. Check that the mint ring follows your face, tap **Follow me**, and move slowly.
 6. Tap **Stop** to end tracking. A movement already sent may finish. Leaving the app closes the camera and Bluetooth connection.
 
@@ -41,6 +41,7 @@ The rotation sensor must stay within 1° for about a second to arm. The app disa
 | --- | --- |
 | Osmo missing from the picker | The 20-second scan lists connectable devices with an Osmo, DJI or OM3 name. Check Bluetooth, Nearby devices permission and other active connections, then retry. |
 | Connected but no movement | Check the Osmo is awake and its joystick works. Try **Split writes**, confirm the mount again and retest. Report the measured movement and Osmo reply or “No reply yet”. A Bluetooth write alone does not confirm movement. |
+| Follow moves away from you | Tap **Stop**, open **Direction settings → Follow me**, and toggle the affected axis. Follow defaults to reversed left/right and saves each camera’s settings separately. Manual arrows have independent controls. |
 | Follow me stays disabled | Connect the gimbal, grant Camera access, tap **Phone mounted · Zero pan** and check for one face in the preview. Cameras without face detection support allow manual control only. |
 | Obtainium finds no releases | Check that prereleases are enabled and the source URL points to the repository root. |
 

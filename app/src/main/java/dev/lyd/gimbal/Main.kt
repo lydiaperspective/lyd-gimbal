@@ -44,6 +44,9 @@ class Main : ComponentActivity() {
     private var point by mutableStateOf<Offset?>(null)
     private var following by mutableStateOf(false)
     private val followReady get() = canFollow(link.ready, mount.armed, point != null, mount.checking)
+    private val prefs by lazy { getSharedPreferences("follow", MODE_PRIVATE) }
+    private var flipX by mutableStateOf(false)
+    private var flipY by mutableStateOf(false)
     private var reversePan by mutableStateOf(false)
     private var reverseTilt by mutableStateOf(false)
     var aspect by mutableFloatStateOf(.75f)
@@ -160,13 +163,27 @@ class Main : ComponentActivity() {
                             contentPadding = PaddingValues(8.dp)) { Text(arrow, fontSize = 24.sp) }
                     }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(reversePan, { stop(); reversePan = it })
-                Text("Reverse pan", fontSize = 13.sp)
-                Spacer(Modifier.width(8.dp))
-                Checkbox(reverseTilt, { stop(); reverseTilt = it })
-                Text("Reverse tilt", fontSize = 13.sp)
-            }
+            var directions by remember { mutableStateOf(false) }
+            TextButton(onClick = { stop(); directions = true }) { Text("Direction settings") }
+            if (directions) AlertDialog(
+                onDismissRequest = { directions = false },
+                title = { Text("Direction settings") },
+                text = {
+                    Column {
+                        Text("Follow me · ${selected?.label ?: "Camera"}")
+                        AxisOptions(flipX, flipY, {
+                            flipX = it
+                            prefs.edit().putBoolean("x-${selected?.id}", it).apply()
+                        }, {
+                            flipY = it
+                            prefs.edit().putBoolean("y-${selected?.id}", it).apply()
+                        })
+                        Text("Manual arrows")
+                        AxisOptions(reversePan, reverseTilt, { reversePan = it }, { reverseTilt = it })
+                    }
+                },
+                confirmButton = { TextButton(onClick = { directions = false }) { Text("Done") } }
+            )
             Button(onClick = {
                 if (following) stop() else if (followReady) {
                     following = true
@@ -190,6 +207,18 @@ class Main : ComponentActivity() {
             }, confirmButton = { TextButton(onClick = { link.close() }) { Text("Cancel") } })
     }
 
+    @Composable
+    private fun AxisOptions(pan: Boolean, tilt: Boolean, onPan: (Boolean) -> Unit, onTilt: (Boolean) -> Unit) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(pan, onPan)
+            Text("Reverse left / right")
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(tilt, onTilt)
+            Text("Reverse up / down")
+        }
+    }
+
     private fun stop() {
         following = false
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -200,8 +229,10 @@ class Main : ComponentActivity() {
         val now = SystemClock.elapsedRealtime()
         if (now-lastStep < 165) return
         lastStep = now
-        val sent = link.move(panCommand(x, selected?.front ?: true, reversePan),
-            if (reverseTilt) -y else y, split)
+        val front = selected?.front ?: true
+        val (yaw, pitch) = if (following) directions(x, y, front, flipX, flipY)
+            else directions(x, y, front, reversePan, reverseTilt)
+        val sent = link.move(yaw, pitch, split)
         if (sent && !following) mount.check(x != 0)
     }
 
@@ -232,6 +263,8 @@ class Main : ComponentActivity() {
             ?: return cameraError("No camera available")
         selected = lens
         lost("Opening camera…")
+        flipX = prefs.getBoolean("x-${lens.id}", true)
+        flipY = prefs.getBoolean("y-${lens.id}", false)
         camera = CameraPreview(this, view, lens).also { it.start() }
     }
 
